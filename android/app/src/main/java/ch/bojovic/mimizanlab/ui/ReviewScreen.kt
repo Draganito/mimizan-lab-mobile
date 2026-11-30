@@ -78,6 +78,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import ch.bojovic.mimizanlab.engine.Darkroom
+import ch.bojovic.mimizanlab.engine.Demosaic
 import ch.bojovic.mimizanlab.engine.Filter
 import ch.bojovic.mimizanlab.engine.PlateFilters
 import ch.bojovic.mimizanlab.engine.Process
@@ -99,6 +100,15 @@ fun ReviewScreen(vm: ReviewViewModel, name: String, onBack: () -> Unit) {
     val shots by darkroom.shots.collectAsStateWithLifecycle()
     val shot = shots.firstOrNull { it.name == name }
     val plateFilters by darkroom.prefs.plateFilters.collectAsStateWithLifecycle()
+    val standing by darkroom.prefs.demosaic.collectAsStateWithLifecycle()
+    val held by darkroom.current.collectAsStateWithLifecycle()
+    // The negative in memory was made one way; the standing reading is the
+    // other. The picture stays. Develop again is the offer, not a new pass
+    // started by the switch. Compared with the negative, not the shot: the
+    // shot's reading is rewritten when the pass is queued, before it exists.
+    val made = held?.takeIf { it.name == name }?.settings?.demosaic
+    val readingApart = made != null && made != standing
+    val redeveloping = shot?.status == ShotStatus.Queued || shot?.status == ShotStatus.Developing
     val full by vm.fullResolution.collectAsStateWithLifecycle()
     val context = LocalContext.current
     var showInfo by remember { mutableStateOf(false) }
@@ -152,7 +162,7 @@ fun ReviewScreen(vm: ReviewViewModel, name: String, onBack: () -> Unit) {
                 else -> CircularProgressIndicator()
             }
         }
-        if (s.busy || s.exporting != null) {
+        if (s.busy || s.exporting != null || redeveloping) {
             LinearProgressIndicator(
                 Modifier.align(Alignment.TopCenter).fillMaxWidth().statusBarsPadding().padding(top = 64.dp),
             )
@@ -203,7 +213,7 @@ fun ReviewScreen(vm: ReviewViewModel, name: String, onBack: () -> Unit) {
                     Box {
                         Button(
                             onClick = { exportMenu = true },
-                            enabled = s.exporting == null,
+                            enabled = s.exporting == null && !redeveloping,
                             colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color.Black),
                         ) {
                             Text(s.exporting?.let { "Saving $it…" } ?: "Export")
@@ -230,6 +240,15 @@ fun ReviewScreen(vm: ReviewViewModel, name: String, onBack: () -> Unit) {
                             )
                         }
                     }
+                }
+                if (s.info != null && readingApart && made != null) {
+                    ReadingOffer(
+                        made = made,
+                        standing = standing,
+                        status = shot?.status,
+                        enabled = s.exporting == null && !redeveloping,
+                        onDevelop = { vm.develop() },
+                    )
                 }
                 Column(
                     Modifier
@@ -306,6 +325,45 @@ fun ReviewScreen(vm: ReviewViewModel, name: String, onBack: () -> Unit) {
         LaunchedEffect(msg) { delay(3500); vm.clearMessage() }
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
             Text(msg, color = Color.White, modifier = Modifier.padding(bottom = 48.dp).background(Color(0xCC203020)).padding(12.dp))
+        }
+    }
+}
+
+/** AMaZE or Separation, the same words as the setting. */
+private fun demosaicLabel(d: Demosaic) = if (d == Demosaic.AMAZE) "AMaZE" else "Separation"
+
+/**
+ * The open picture was made with the other reading. It stays on screen.
+ * The button is the only thing that develops it again; a pass already
+ * queued says so and waits.
+ */
+@Composable
+private fun ReadingOffer(
+    made: Demosaic,
+    standing: Demosaic,
+    status: ShotStatus?,
+    enabled: Boolean,
+    onDevelop: () -> Unit,
+) {
+        val standingName = demosaicLabel(standing)
+        val offer = "This picture was made with ${demosaicLabel(made)}. $standingName is the standing reading. Develop again prints it that way, and this picture stays until then."
+        Column(
+            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            when (status) {
+                ShotStatus.Queued, ShotStatus.Developing -> Text(
+                    "Developing this picture again, with $standingName. This picture stays until that print is ready.",
+                    style = MaterialTheme.typography.bodySmall, color = Color.Gray,
+                )
+                is ShotStatus.Failed -> {
+                    Text(offer, style = MaterialTheme.typography.bodySmall, color = Color.Gray)
+                    Text(status.message, color = Color(0xFFFF8080))
+                }
+                else -> Text(offer, style = MaterialTheme.typography.bodySmall, color = Color.Gray)
+            }
+        if (status != ShotStatus.Queued && status != ShotStatus.Developing) {
+            FilledTonalButton(onClick = onDevelop, enabled = enabled) { Text("Develop again") }
         }
     }
 }
