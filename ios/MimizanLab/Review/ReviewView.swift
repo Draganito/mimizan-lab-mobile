@@ -27,7 +27,7 @@ struct ReviewView: View {
                 } else {
                     ProgressView().tint(.white)
                 }
-                if vm.busy || vm.exporting != nil || shot?.status == .queued || shot?.status == .developing {
+                if vm.busy || vm.exporting != nil {
                     VStack { ProgressView().progressViewStyle(.linear).tint(.white); Spacer() }
                 }
                 if !vm.histogram.isEmpty {
@@ -46,16 +46,6 @@ struct ReviewView: View {
             if vm.info != nil {
                 VStack(spacing: 0) {
                     panelHeader
-                    // The negative in memory was made one way; the standing
-                    // reading is the other. The picture stays. Develop again
-                    // is the offer, not a new pass started by the switch.
-                    // Compared with the negative, not the shot: the shot's
-                    // reading is rewritten when the pass is queued.
-                    if let made = vm.darkroom.current?.settings.demosaic, vm.darkroom.current?.name == name, made != prefs.demosaic {
-                        ReadingOffer(made: made, standing: prefs.demosaic, status: shot?.status, enabled: vm.exporting == nil && shot?.status != .queued && shot?.status != .developing) {
-                            vm.develop()
-                        }
-                    }
                     ScrollView {
                         controls(prefs: prefs)
                             .padding(.horizontal, 12)
@@ -159,7 +149,7 @@ struct ReviewView: View {
                 .padding(.vertical, 9)
                 .background(Color.white, in: Capsule())
         }
-        .disabled(vm.exporting != nil || vm.shot?.status == .queued || vm.shot?.status == .developing)
+        .disabled(vm.exporting != nil)
         .opacity(vm.exporting == nil ? 1 : 0.55)
     }
 
@@ -195,42 +185,6 @@ struct ReviewView: View {
 private struct PanelHeightKey: PreferenceKey {
     static var defaultValue: CGFloat = 0
     static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
-}
-
-/// The open picture was made with the other reading. It stays on screen.
-/// The button is the only thing that develops it again; a pass already
-/// queued says so and waits.
-private struct ReadingOffer: View {
-    let made: Demosaic
-    let standing: Demosaic
-    let status: ShotStatus?
-    let enabled: Bool
-    let onDevelop: () -> Void
-
-    var body: some View {
-        let standingName = standing.label
-        let offer = "This picture was made with \(made.label). \(standingName) is the standing reading. Develop again prints it that way, and this picture stays until then."
-        VStack(alignment: .leading, spacing: 8) {
-            switch status {
-            case .queued, .developing:
-                Text("Developing this picture again, with \(standingName). This picture stays until that print is ready.")
-                    .font(.caption).foregroundStyle(.gray)
-            case let .failed(m):
-                Text(offer).font(.caption).foregroundStyle(.gray)
-                Text(m).font(.caption).foregroundStyle(Color(red: 1, green: 0.5, blue: 0.5))
-            default:
-                Text(offer).font(.caption).foregroundStyle(.gray)
-            }
-            if status != .queued && status != .developing {
-                Button("Develop again", action: onDevelop)
-                    .buttonStyle(.borderedProminent)
-                    .disabled(!enabled)
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, 12)
-        .padding(.vertical, 4)
-    }
 }
 
 private struct DevelopPrompt: View {

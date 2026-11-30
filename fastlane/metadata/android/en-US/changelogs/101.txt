@@ -1,0 +1,1 @@
+The developer opens the picture. Develop again appears on the black ground only when the negative is no longer in memory. The core is 0.99.2.
