@@ -351,7 +351,7 @@ fun CameraScreen(vm: CameraViewModel, onOpenShot: (String) -> Unit, onOpenRoll: 
                 Text("Development", style = MaterialTheme.typography.titleMedium)
                 DemosaicRow(demosaic, vm::setDemosaic)
                 Text(
-                    "How a new frame is made, and a frame developed again from the roll. Separation is this paper. AMaZE is faster: it builds the three colours first, and the filters and the paper stay. A picture already developed stays until it is developed again.",
+                    "How a new frame is made, and a frame developed again from the roll. AMaZE is the start, because it is faster. Separation can be switched on: luminance and colour are read apart, and the print goes further that way. The grade, the filters and the paper stay either way. A picture already developed stays until it is developed again.",
                     style = MaterialTheme.typography.bodySmall, color = Color.Gray,
                 )
                 Text(

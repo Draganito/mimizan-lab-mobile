@@ -1,0 +1,1 @@
+A new frame is made with AMaZE. It is faster, and the paper is the same. Frequency separation can be switched on, and that print goes further. The app speaks as a darkroom: the picture is a print on variable-contrast paper. The core is 0.99.2.

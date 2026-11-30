@@ -15,8 +15,8 @@ struct DevelopSettings: Equatable {
     var plateFilters: PlateFilters = .camera
     /// The plate's primaries, the colour space of the file.
     var plateSpace: PlateSpace = .srgb
-    /// Separation, or AMaZE before the same mix. A new frame and a frame developed again take the standing one.
-    var demosaic: Demosaic = .separation
+    /// AMaZE, or the separation, before the same mix. A new frame and a frame developed again take the standing one. AMaZE on a fresh settings value.
+    var demosaic: Demosaic = .amaze
 
     var isPlate: Bool { process == .plate }
 }

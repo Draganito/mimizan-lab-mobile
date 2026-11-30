@@ -1,17 +1,11 @@
 # Mimizan Lab Mobile
 
-Mimizan Lab on the phone: a monochrome RAW camera and a darkroom, on
-Android and on iOS. Both apps call the same Rust core as the desktop.
-A frame is developed on the device into a monochrome negative, or into
-a three-colour plate (Prokudin-Gorsky's principle, the desktop
-darkroom's second process): three mixes through three taking filters,
-the same paper, one RGB file.
-
-**The first photographic application that takes the black-and-white
-negative directly from the luma-chroma separation of the sensor signal
-([Alleysson, Süsstrunk and Hérault 2005](https://doi.org/10.1109/TIP.2004.841200),
-[Dubois 2005](https://doi.org/10.1109/LSP.2005.859503)) without ever
-reconstructing an RGB image — on the desktop, and now in your pocket.**
+Mimizan Lab on the phone: a camera and a darkroom, on Android and on
+iOS. The picture is a print. Soft light and hard light on measured
+variable-contrast paper, grade and exposure, the way an enlarger works.
+Colour is three mixes through three taking filters (Prokudin-Gorsky's
+principle, the desktop darkroom's second process), the same paper, one
+RGB file. Both apps call the same Rust core as the desktop.
 
 <p align="center">
   <img src="docs/screenshots/finder.png" alt="The finder, in colour" width="270">
@@ -19,18 +13,22 @@ reconstructing an RGB image — on the desktop, and now in your pocket.**
 </p>
 
 **Not a filter that looks like film. A darkroom.** Other apps paint
-scratches and light leaks over a phone photo. Mimizan Lab develops a
-real negative on real paper. Nothing is pretended, because nothing has
-to be.
-
-**Never invents a pixel.** Every other camera guesses two of three
-colours per pixel. Mimizan Lab reads the sensor the way analogue
-television read its signal: luminance and colour separated, nothing
-interpolated, nothing made up.
+scratches and light leaks over a phone photo. Mimizan Lab prints on
+paper. The look is the paper, and the way the colour is made. Nothing
+is pretended, because nothing has to be.
 
 **You develop it. You don't edit it.** Two moves, grade and exposure,
 and the picture answers. No curves, no masks, no sliders with numbers.
 When it's done, it's done.
+
+**The same print, read two ways.** A new frame is made with AMaZE. It
+is fast, and the filters and the paper stay. Frequency separation can
+be switched on. Then the sensor is read as luminance and colour, the
+way analogue television read its signal
+([Alleysson, Süsstrunk and Hérault 2005](https://doi.org/10.1109/TIP.2004.841200),
+[Dubois 2005](https://doi.org/10.1109/LSP.2005.859503)), and nothing is
+interpolated. That print goes further. A picture already developed
+stays until it is developed again.
 
 **Black and white like film.** Measured variable-contrast paper, soft
 and hard light mixed like an enlarger. Highlights roll off the way
@@ -67,8 +65,8 @@ because that is the form AVFoundation hands over.
 
 A short handbook for the phone and the desktop window:
 [docs/HANDBOOK.md](https://github.com/Draganito/mimizan/blob/main/docs/HANDBOOK.md).
-The phone runs the same separation as the desktop; neither has a
-demosaicer.
+The phone prints on the same paper as the desktop. A frame starts with
+AMaZE; the frequency separation is there when that print is wanted.
 
 ## Which phones
 

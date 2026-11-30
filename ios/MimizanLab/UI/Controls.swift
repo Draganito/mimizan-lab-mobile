@@ -57,7 +57,7 @@ struct ShotRow: View {
     }
 }
 
-/// Separation or AMaZE: how a new frame is made.
+/// AMaZE or the separation: how a new frame is made. AMaZE is the standing one.
 struct DemosaicRow: View {
     let mode: Demosaic
     let onMode: (Demosaic) -> Void

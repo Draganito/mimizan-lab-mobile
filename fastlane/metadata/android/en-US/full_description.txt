@@ -1,12 +1,10 @@
-Mimizan Lab on the phone: a monochrome RAW camera and a darkroom. The app calls the same Rust core as the Mimizan Lab desktop darkroom. A frame is developed on the device into a monochrome negative, or into a three-colour plate (Prokudin-Gorsky's principle): three mixes through three taking filters, the same paper, one RGB file.
+Mimizan Lab on the phone: a camera and a darkroom. The picture is a print. Soft light and hard light on measured variable-contrast paper, grade and exposure, the way an enlarger works. Colour is three mixes through three taking filters, the same paper, one file. The app calls the same Rust core as the Mimizan Lab desktop darkroom.
 
-The first photographic application that takes the black-and-white negative directly from the luma-chroma separation of the sensor signal (Alleysson, Süsstrunk and Hérault 2005; Dubois 2005) without ever reconstructing an RGB image.
-
-<b>Not a filter that looks like film. A darkroom.</b> Other apps paint scratches and light leaks over a phone photo. Mimizan Lab develops a real negative on real paper. Nothing is pretended, because nothing has to be.
-
-<b>Never invents a pixel.</b> Every other camera guesses two of three colours per pixel. Mimizan Lab reads the sensor the way analogue television read its signal: luminance and colour separated, nothing interpolated, nothing made up.
+<b>Not a filter that looks like film. A darkroom.</b> Other apps paint scratches and light leaks over a phone photo. Mimizan Lab prints on paper. The look is the paper, and the way the colour is made. Nothing is pretended, because nothing has to be.
 
 <b>You develop it. You don't edit it.</b> Two moves, grade and exposure, and the picture answers. No curves, no masks, no sliders with numbers.
+
+<b>The same print, read two ways.</b> A new frame is made with AMaZE. It is fast, and the filters and the paper stay. Frequency separation can be switched on: the sensor is read as luminance and colour, the way analogue television read its signal (Alleysson, Süsstrunk and Hérault 2005; Dubois 2005), and nothing is interpolated. That print goes further. A picture already developed stays until it is developed again.
 
 <b>Black and white like film.</b> Measured variable-contrast paper, soft and hard light mixed like an enlarger. Highlights roll off the way silver does.
 
