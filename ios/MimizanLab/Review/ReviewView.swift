@@ -14,9 +14,14 @@ struct ReviewView: View {
     var body: some View {
         let shot = vm.shot
         let prefs = vm.darkroom.prefs
+        // The negative in memory was developed with the other reading. The
+        // old picture stays off the screen; Develop again is the whole of it.
+        let readingApart = vm.darkroom.current?.name == name && vm.darkroom.current?.settings.demosaic != prefs.demosaic
         ZStack(alignment: .bottom) {
             ZStack {
-                if let pv = vm.preview, let info = vm.info {
+                if readingApart {
+                    ReadingPrompt(status: shot?.status) { vm.develop() }
+                } else if let pv = vm.preview, let info = vm.info {
                     ZoomableNegative(
                         preview: pv, fullWidth: Int(info.uprightWidth), fullHeight: Int(info.uprightHeight), detail: vm.detail,
                         onVisibleRegion: { x, y, w, h in vm.requestDetail(x: x, y: y, w: w, h: h) },
@@ -30,7 +35,7 @@ struct ReviewView: View {
                 if vm.busy || vm.exporting != nil {
                     VStack { ProgressView().progressViewStyle(.linear).tint(.white); Spacer() }
                 }
-                if !vm.histogram.isEmpty {
+                if !readingApart && !vm.histogram.isEmpty {
                     VStack {
                         HStack {
                             Spacer()
@@ -43,7 +48,7 @@ struct ReviewView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .ignoresSafeArea()
 
-            if vm.info != nil {
+            if vm.info != nil && !readingApart {
                 VStack(spacing: 0) {
                     panelHeader
                     ScrollView {
@@ -185,6 +190,29 @@ struct ReviewView: View {
 private struct PanelHeightKey: PreferenceKey {
     static var defaultValue: CGFloat = 0
     static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
+}
+
+/// The standing reading and this negative disagree. Black ground, the
+/// button, no picture and no sentence. A pass already running shows its
+/// own line, the same ones as `DevelopPrompt`.
+private struct ReadingPrompt: View {
+    let status: ShotStatus?
+    let onDevelop: () -> Void
+
+    var body: some View {
+        VStack(spacing: 12) {
+            switch status {
+            case .queued: ProgressView().tint(.white); Text("Queued")
+            case .developing: ProgressView().tint(.white); Text("Developing…")
+            case let .failed(m):
+                Text(m).foregroundStyle(Color(red: 1, green: 0.5, blue: 0.5)).multilineTextAlignment(.center)
+                Button("Develop again", action: onDevelop).buttonStyle(.borderedProminent)
+            default:
+                Button("Develop again", action: onDevelop).buttonStyle(.borderedProminent)
+            }
+        }
+        .padding()
+    }
 }
 
 private struct DevelopPrompt: View {

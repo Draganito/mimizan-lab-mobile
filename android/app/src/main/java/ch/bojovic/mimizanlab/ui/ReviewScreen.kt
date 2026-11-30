@@ -99,6 +99,11 @@ fun ReviewScreen(vm: ReviewViewModel, name: String, onBack: () -> Unit) {
     val shots by darkroom.shots.collectAsStateWithLifecycle()
     val shot = shots.firstOrNull { it.name == name }
     val plateFilters by darkroom.prefs.plateFilters.collectAsStateWithLifecycle()
+    val standing by darkroom.prefs.demosaic.collectAsStateWithLifecycle()
+    val held by darkroom.current.collectAsStateWithLifecycle()
+    // The negative in memory was developed with the other reading. The old
+    // picture stays off the screen; Develop again is the whole of it.
+    val readingApart = held?.takeIf { it.name == name }?.settings?.demosaic?.let { it != standing } == true
     val full by vm.fullResolution.collectAsStateWithLifecycle()
     val context = LocalContext.current
     var showInfo by remember { mutableStateOf(false) }
@@ -138,6 +143,7 @@ fun ReviewScreen(vm: ReviewViewModel, name: String, onBack: () -> Unit) {
             val pv = s.preview
             val info = s.info
             when {
+                readingApart -> ReadingPrompt(shot?.status, onDevelop = { vm.develop() })
                 pv != null && info != null -> ZoomableNegative(
                     preview = pv,
                     fullWidth = info.uprightWidth.toInt(),
@@ -157,7 +163,7 @@ fun ReviewScreen(vm: ReviewViewModel, name: String, onBack: () -> Unit) {
                 Modifier.align(Alignment.TopCenter).fillMaxWidth().statusBarsPadding().padding(top = 64.dp),
             )
         }
-        if (s.histogram.isNotEmpty()) {
+        if (s.histogram.isNotEmpty() && !readingApart) {
             Histogram(
                 bins = s.histogram,
                 rgb = s.histogramRgb,
@@ -165,7 +171,7 @@ fun ReviewScreen(vm: ReviewViewModel, name: String, onBack: () -> Unit) {
             )
         }
 
-        if (s.info != null) {
+        if (s.info != null && !readingApart) {
             Column(
                 Modifier
                     .align(Alignment.BottomCenter)
@@ -306,6 +312,26 @@ fun ReviewScreen(vm: ReviewViewModel, name: String, onBack: () -> Unit) {
         LaunchedEffect(msg) { delay(3500); vm.clearMessage() }
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
             Text(msg, color = Color.White, modifier = Modifier.padding(bottom = 48.dp).background(Color(0xCC203020)).padding(12.dp))
+        }
+    }
+}
+
+/**
+ * The standing reading and this negative disagree. Black ground, the
+ * button, no picture and no sentence. A pass already running shows its
+ * own line, the same ones as [DevelopPrompt].
+ */
+@Composable
+private fun ReadingPrompt(status: ShotStatus?, onDevelop: () -> Unit) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        when (status) {
+            ShotStatus.Queued -> { CircularProgressIndicator(); Text("Queued") }
+            ShotStatus.Developing -> { CircularProgressIndicator(); Text("Developing…") }
+            is ShotStatus.Failed -> {
+                Text(status.message, color = Color(0xFFFF8080))
+                FilledTonalButton(onClick = onDevelop) { Text("Develop again") }
+            }
+            else -> FilledTonalButton(onClick = onDevelop) { Text("Develop again") }
         }
     }
 }
