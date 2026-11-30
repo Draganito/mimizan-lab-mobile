@@ -186,6 +186,17 @@ impl SeparationMode {
     }
 }
 
+/// How a Bayer mosaic becomes the picture. Separation is the paper.
+/// AMaZE builds the three colours first; the mix, the plate and the paper
+/// are the same ones either way.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
+pub enum Demosaic {
+    /// Frequency separation. The default.
+    Separation,
+    /// AMaZE, then the three channels stand in for the separation.
+    Amaze,
+}
+
 #[derive(Clone, Debug, PartialEq, uniffi::Enum)]
 pub enum WhiteBalanceMode {
     /// `wb_gains` of the input; gray-world when absent.
@@ -399,6 +410,8 @@ pub struct RgbImage {
 #[derive(Clone, Debug, PartialEq, uniffi::Record)]
 pub struct DevelopParams {
     pub separation: SeparationMode,
+    /// How the mosaic becomes the channels. Separation is the paper.
+    pub demosaic: Demosaic,
     pub white_balance: WhiteBalanceMode,
     /// Noise model `sigma(s) = a*sqrt(s) + b` in normalised units; `None` =
     /// core defaults (0.005, 0.0002) or the camera file.
@@ -426,6 +439,7 @@ impl Default for DevelopParams {
     fn default() -> Self {
         Self {
             separation: SeparationMode::Dubois,
+            demosaic: Demosaic::Separation,
             white_balance: WhiteBalanceMode::AsShot,
             noise_a: None,
             noise_b: None,
@@ -452,10 +466,18 @@ pub(crate) fn split_grade(soft: f64, hard: f64) -> Result<mimizan_core::paper::S
 }
 
 /// How far either exposure may move, in stops. The desktop slider uses the
-/// same limit.
+/// same limit. A grade at either end carries one filter past this; that
+/// further reach is [`paper_time_reach`].
 #[uniffi::export]
 pub fn paper_stop_limit() -> f64 {
     mimizan_core::paper::STOP_LIMIT
+}
+
+/// The furthest one filter's time stands from the base exposure, in stops,
+/// when the grade and the exposure both run to the end.
+#[uniffi::export]
+pub fn paper_time_reach() -> f64 {
+    mimizan_core::paper::time_reach()
 }
 
 /// `n + 1` display values of the paper over the *linear* axis: entry `i` is
@@ -553,10 +575,10 @@ pub struct PaperPair {
 /// The pair `notches` twelfths of a stop harder, or softer below zero,
 /// with the print's mid-grey left where it is: the core's
 /// `SplitGrade::graded`, the step the desktop's wheel takes and the
-/// phone's spread of two fingers. The grade stops at 00 and at 5, and
-/// before an exposure would leave ±[`paper_stop_limit`]; both exposures
-/// come back on twelfths. A pair that is not finite reads as the base
-/// print, one outside the limit as the limit.
+/// phone's spread of two fingers. The grade stops at 00 and at 5. One
+/// filter's time may pass ±[`paper_stop_limit`] and stays inside
+/// [`paper_time_reach`]. Both exposures come back on twelfths. A pair
+/// that is not finite reads as the base print.
 #[uniffi::export]
 pub fn paper_graded(soft: f64, hard: f64, notches: i32) -> PaperPair {
     let g = mimizan_core::paper::SplitGrade::new(soft, hard).graded(notches);

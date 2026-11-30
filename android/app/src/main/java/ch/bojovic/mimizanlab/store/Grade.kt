@@ -1,5 +1,6 @@
 package ch.bojovic.mimizanlab.store
 
+import ch.bojovic.mimizanlab.engine.Demosaic
 import ch.bojovic.mimizanlab.engine.DevelopSettings
 import ch.bojovic.mimizanlab.engine.Filter
 import ch.bojovic.mimizanlab.engine.PeakLimits
@@ -90,7 +91,8 @@ data class Print(val grade: Grade, val peak: Peak, val lamps: Lamps = Lamps.ZERO
  * grade alone and takes the standing Peak; one from 0.17.9 or earlier
  * has no process and reads as Mono, Pan; one without `plateSpace` reads
  * as sRGB; one from 0.17.36 or earlier has no lamps and reads with both
- * at zero, which is how it was printed.
+ * at zero, which is how it was printed. One without `demosaic` reads as
+ * the separation, which is how it was developed.
  */
 object Recipe {
     fun toJson(print: Print, settings: DevelopSettings): JSONObject =
@@ -101,6 +103,7 @@ object Recipe {
             .put("filter", settings.filter.name)
             .put("plateFilters", settings.plateFilters.name)
             .put("plateSpace", settings.plateSpace.name)
+            .put("demosaic", settings.demosaic.name)
 
     /** The print and the settings from the file's text; null when the text is not a recipe. */
     fun fromJson(
@@ -119,6 +122,7 @@ object Recipe {
             process = GradeMath.enumOr(o.optString("process"), Process.MONO),
             plateFilters = GradeMath.enumOr(o.optString("plateFilters"), PlateFilters.CAMERA),
             plateSpace = GradeMath.enumOr(o.optString("plateSpace"), PlateSpace.SRGB),
+            demosaic = GradeMath.enumOr(o.optString("demosaic"), Demosaic.SEPARATION),
         )
         Print(grade, peak, lamps) to settings
     }.getOrNull()

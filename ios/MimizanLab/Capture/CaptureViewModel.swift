@@ -285,6 +285,7 @@ final class CaptureViewModel {
     func setFilter(_ f: Filter) { prefs.setFilter(f) }
     func setPlateFilters(_ f: PlateFilters) { prefs.setPlateFilters(f) }
     func setPlateSpace(_ s: PlateSpace) { prefs.setPlateSpace(s) }
+    func setDemosaic(_ d: Demosaic) { prefs.setDemosaic(d) }
     /// Whether this lens has brought its colour matrix yet (a DNG of it developed).
     var hasMatrix: Bool { lens.flatMap { prefs.xyzToCam(lens: $0.label) } != nil }
     func setShotMode(_ mode: ShotMode) { prefs.setShotMode(mode) }

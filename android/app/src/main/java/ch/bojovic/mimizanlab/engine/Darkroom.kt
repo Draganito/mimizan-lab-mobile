@@ -43,8 +43,8 @@ enum class Process { MONO, PLATE }
 
 /**
  * How a frame is developed: the process and its filters, changeable in
- * review. The separation is always the Mimizan one and the balance the
- * camera's (the core's defaults); the phone offers no other.
+ * review, and which reading of the mosaic the development starts from.
+ * The balance is the camera's (the core's default).
  */
 data class DevelopSettings(
     val filter: Filter = Filter.NONE,
@@ -55,6 +55,8 @@ data class DevelopSettings(
     val plateFilters: PlateFilters = PlateFilters.CAMERA,
     /** The plate's primaries, the colour space of the file. */
     val plateSpace: PlateSpace = PlateSpace.SRGB,
+    /** Separation, or AMaZE before the same mix. A new frame and a frame developed again take the standing one. */
+    val demosaic: Demosaic = Demosaic.SEPARATION,
 ) {
     val isPlate: Boolean get() = process == Process.PLATE
 }
@@ -237,6 +239,7 @@ class Darkroom private constructor(private val context: Context) {
         filter = prefs.filter.value,
         plateFilters = prefs.plateFilters.value,
         plateSpace = prefs.plateSpace.value,
+        demosaic = prefs.demosaic.value,
     )
 
     /** Develop (again) from the cache, e.g. with other settings. */
@@ -340,6 +343,7 @@ class Darkroom private constructor(private val context: Context) {
         defaultDevelopParams().copy(
             filter = s.filter,
             cameraFileJson = cameraFiles.forModel(make, model, RawMeta.patternOf(cfa)),
+            demosaic = s.demosaic,
         )
 
     private fun paramsFor(meta: RawMeta, s: DevelopSettings): DevelopParams =

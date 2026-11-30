@@ -95,6 +95,7 @@ fun CameraScreen(vm: CameraViewModel, onOpenShot: (String) -> Unit, onOpenRoll: 
     val peakMode by vm.darkroom.prefs.peakMode.collectAsStateWithLifecycle()
     val shotMode by vm.darkroom.prefs.shotMode.collectAsStateWithLifecycle()
     val plateSpace by vm.darkroom.prefs.plateSpace.collectAsStateWithLifecycle()
+    val demosaic by vm.darkroom.prefs.demosaic.collectAsStateWithLifecycle()
     val message by vm.message.collectAsStateWithLifecycle()
     val pendingReview by vm.pendingReview.collectAsStateWithLifecycle()
     var showSettings by remember { mutableStateOf(false) }
@@ -348,6 +349,11 @@ fun CameraScreen(vm: CameraViewModel, onOpenShot: (String) -> Unit, onOpenRoll: 
         ModalBottomSheet(onDismissRequest = { showSettings = false }) {
             Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 8.dp).padding(bottom = 32.dp)) {
                 Text("Development", style = MaterialTheme.typography.titleMedium)
+                DemosaicRow(demosaic, vm::setDemosaic)
+                Text(
+                    "How a new frame is made, and a frame developed again from the roll. Separation is this paper. AMaZE is faster: it builds the three colours first, and the filters and the paper stay. A picture already developed stays until it is developed again.",
+                    style = MaterialTheme.typography.bodySmall, color = Color.Gray,
+                )
                 Text(
                     "The standing paper is under the finder. The slider is the grade: hard light against soft, in stops; zero is the paper's grade 2, left is softer, right harder. The strip is the exposure: left prints darker, right lighter, a double tap is the base print. The finder, the automatic JPEG and a new frame start there. In the developer the grade is the picture's own and stays with it. In Color the two bars under the strip are the red and the blue lamp of the print: a drag gives that colour more light or less, a double tap is zero. They stand like the paper, and in the developer they are the picture's own.",
                     style = MaterialTheme.typography.bodySmall, color = Color.Gray,

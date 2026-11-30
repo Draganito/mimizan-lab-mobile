@@ -171,6 +171,7 @@ final class Darkroom {
         out.filter = prefs.filter
         out.plateFilters = prefs.plateFilters
         out.plateSpace = prefs.plateSpace
+        out.demosaic = prefs.demosaic
         return out
     }
 
@@ -386,6 +387,7 @@ final class Darkroom {
         var p = defaultDevelopParams()
         p.filter = s.filter
         p.cameraFileJson = cameraFiles.forModel(make: make, model: model, pattern: pattern)
+        p.demosaic = s.demosaic
         return p
     }
 

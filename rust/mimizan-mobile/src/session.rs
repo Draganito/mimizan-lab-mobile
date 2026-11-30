@@ -6,7 +6,7 @@
 use crate::frame::{as_shot_from_gains, matrix_of, to_raw_frame};
 use crate::types::*;
 use mimizan_core::calib::CameraFile;
-use mimizan_core::decode::RawFrame;
+use mimizan_core::decode::{RawFrame, SensorKind};
 use mimizan_core::icc::GrayTrc;
 use mimizan_core::mix::{mix, Weights as CoreWeights};
 use mimizan_core::pipeline::{negative_from_frame, plate_base, scene_range, NegativeInfo, NegativeParams};
@@ -122,11 +122,13 @@ pub fn develop_file_impl(path: &str, params: DevelopParams) -> Result<Developed>
 /// file lookup.
 #[cfg(feature = "decode-files")]
 pub fn frame_info_impl(path: &str) -> Result<FrameInfo> {
-    use mimizan_core::decode::SensorKind;
     let f = mimizan_core::pipeline::decode(Path::new(path))?;
     let pattern = match f.kind {
         SensorKind::Bayer(p) => BayerPattern::from_phase(p),
         SensorKind::Mono => return Err(MimizanError::Unsupported { msg: "monochrome sensor".into() }),
+        SensorKind::Rgb => {
+            return Err(MimizanError::Unsupported { msg: "the file already has three channels".into() })
+        }
     };
     let e = &f.exposure;
     Ok(FrameInfo {
@@ -173,10 +175,31 @@ fn develop_frame(frame: RawFrame, params: DevelopParams, t_all: Instant) -> Resu
     p.filter = params.filter.core();
 
     let xyz_to_cam = frame.xyz_to_cam;
+    // AMaZE runs on the mosaic and hands back three channels. The core
+    // then takes those channels as the separation, the same way a linear
+    // DNG is developed. The phase is kept so the record still names the
+    // sensor's mosaic.
+    let bayer_phase = match frame.kind {
+        SensorKind::Bayer(phase) => Some(phase),
+        SensorKind::Mono | SensorKind::Rgb => None,
+    };
+    let (frame, amaze_ms) = if params.demosaic == Demosaic::Amaze {
+        let opened = crate::amaze::rgb_frame(&frame).map_err(|msg| MimizanError::Invalid { msg })?;
+        let ms = (opened.seconds * 1000.0).round() as u64;
+        info!("AMaZE {} ms", ms);
+        (opened.frame, ms)
+    } else {
+        (frame, 0)
+    };
     let mut neg = negative_from_frame(&frame, &p, 0)?;
     drop(frame);
     let mut sep =
         neg.separation.take().ok_or_else(|| MimizanError::Internal { msg: "separation missing".into() })?;
+    if let Some(phase) = bayer_phase {
+        if params.demosaic == Demosaic::Amaze {
+            sep.phase = phase;
+        }
+    }
     // The sidecar is already quantised; the f64 mask plane is not needed
     // again, nor is the first mix: every picture is mixed from the
     // separation. Both go before the preview planes are made.
@@ -199,7 +222,7 @@ fn develop_frame(frame: RawFrame, params: DevelopParams, t_all: Instant) -> Resu
 
     let timing = Timing {
         ingest_ms: neg.info.timing.ingest_ms as u64,
-        separate_ms: neg.info.timing.separate_ms as u64,
+        separate_ms: neg.info.timing.separate_ms as u64 + amaze_ms,
         mix_ms: neg.info.timing.mix_ms as u64,
         preview_ms,
         total_ms: t_all.elapsed().as_millis() as u64,

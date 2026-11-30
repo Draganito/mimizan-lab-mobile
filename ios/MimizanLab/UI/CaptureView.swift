@@ -343,6 +343,9 @@ struct SettingsSheet: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 8) {
                     Text("Development").font(.headline)
+                    DemosaicRow(mode: vm.prefs.demosaic, onMode: vm.setDemosaic)
+                    Text("How a new frame is made, and a frame developed again from the roll. Separation is this paper. AMaZE is faster: it builds the three colours first, and the filters and the paper stay. A picture already developed stays until it is developed again.")
+                        .font(.caption).foregroundStyle(.gray)
                     Text(paperFinder
                         ? "The standing paper is under the finder. The slider is the grade: hard light against soft, in stops; zero is the paper's grade 2, left is softer, right harder. The strip is the exposure: left prints darker, right lighter; double-tap it for the base print. The viewfinder, the automatic JPEG and a new frame start there. In the developer the grade is the picture's own and stays with it. In Color the two bars under the strip are the red and the blue lamp of the print: a drag gives that colour more light or less, a double tap is zero. They stand like the paper, and in the developer they are the picture's own."
                         : "On this device the finder is the camera's picture, so the paper is set in the developer, on each picture, where it shows at once: the slider is the grade, the strip the exposure, a double tap the base print. In Color the two bars under the strip are the red and the blue lamp of the print: a drag gives that colour more light or less, a double tap is zero. A new frame starts at the base print with both lamps at zero.")

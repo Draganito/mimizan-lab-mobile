@@ -160,6 +160,9 @@ final class Prefs {
     /// The plate's projection primaries, the colour space of the file.
     /// sRGB on the phone: Photos shows it as it is.
     private(set) var plateSpace: PlateSpace
+    /// How a new frame is made, and a frame developed again from the roll.
+    /// Separation on a fresh install: that is the paper.
+    private(set) var demosaic: Demosaic
     /// What the shutter does. Developer on a fresh install: the finder is
     /// the camera's picture, so a shot opens to be graded.
     private(set) var shotMode: ShotMode
@@ -192,6 +195,7 @@ final class Prefs {
         filter = Filter.fromName(store.string(forKey: Keys.filter)) ?? .none
         plateFilters = PlateFilters.fromName(store.string(forKey: Keys.plateFilters)) ?? .camera
         plateSpace = PlateSpace.fromName(store.string(forKey: Keys.plateSpace)) ?? .srgb
+        demosaic = Demosaic.fromName(store.string(forKey: Keys.demosaic)) ?? .separation
         if let raw = store.string(forKey: Keys.shotMode), let mode = ShotMode(rawValue: raw) {
             shotMode = mode
         } else if store.object(forKey: Keys.stayOnFinder) != nil {
@@ -307,6 +311,11 @@ final class Prefs {
         store.set(s.name, forKey: Keys.plateSpace)
     }
 
+    func setDemosaic(_ d: Demosaic) {
+        demosaic = d
+        store.set(d.name, forKey: Keys.demosaic)
+    }
+
     func setShotMode(_ mode: ShotMode) {
         shotMode = mode
         store.set(mode.rawValue, forKey: Keys.shotMode)
@@ -374,7 +383,7 @@ final class Prefs {
         return (now: remembered ?? 0, remembered: remembered)
     }
 
-    /// A grade, each exposure snapped and inside ±`stopLimit`.
+    /// A grade, each exposure snapped and inside ±`timeReach`.
     nonisolated static func snapGrade(soft: Double, hard: Double) -> Grade {
         Grade(soft: snapStops(soft), hard: snapStops(hard))
     }
@@ -399,7 +408,8 @@ final class Prefs {
     /// The pair `notches` twelfths of a stop harder, or softer below
     /// zero, with the print's mid-grey left where it is: the core's
     /// grade step, the one the desktop's wheel takes. The grade stops at
-    /// 00 and at 5, and before an exposure would leave ±`stopLimit`.
+    /// 00 and at 5. One filter's time may pass ±`stopLimit`; it stays
+    /// inside `timeReach`.
     nonisolated static func graded(soft: Double, hard: Double, by notches: Int) -> Grade {
         let p = paperGraded(soft: soft, hard: hard, notches: Int32(clamping: notches))
         return Grade(soft: p.soft, hard: p.hard)
@@ -409,14 +419,18 @@ final class Prefs {
 
     /// How far either paper exposure may move, in stops: the core's `paper::STOP_LIMIT`.
     nonisolated static let stopLimit: Double = paperStopLimit()
+    /// How far one filter's time may stand when the grade and the exposure
+    /// both run to the end: the core's `paper::time_reach`. Wider than
+    /// `stopLimit`, so a grade the core wrote is not cut back to the slider.
+    nonisolated static let timeReach: Double = paperTimeReach()
     /// How far either lamp may move, in stops: the core's `print::LAMP_LIMIT`.
     nonisolated static let lampLimit: Double = MimizanCore.lampLimit()
     /// The range of the peak fields: the core's `recipe::PEAK_*`.
     nonisolated static let peakLimits: PeakLimits = MimizanCore.peakLimits()
 
-    /// Twelfths of a stop, inside ±`stopLimit`; a non-finite value snaps to zero.
+    /// Twelfths of a stop, inside ±`timeReach`; a non-finite value snaps to zero.
     nonisolated static func snapStops(_ v: Double) -> Double {
-        min(max((finiteOrZero(v) * 12).rounded() / 12, -stopLimit), stopLimit)
+        min(max((finiteOrZero(v) * 12).rounded() / 12, -timeReach), timeReach)
     }
 
     /// A peak radius inside the core's range; a non-finite value is the default.
@@ -443,6 +457,7 @@ final class Prefs {
         static let filter = "filter"
         static let plateFilters = "plate_filters"
         static let plateSpace = "plate_space"
+        static let demosaic = "demosaic"
         static let stayOnFinder = "stay_on_finder"
         static let shotMode = "shot_mode"
         static let zebra = "finder_zebra"
@@ -494,6 +509,29 @@ extension PlateSpace {
     }
 
     static let all: [PlateSpace] = [.srgb, .adobeRgb]
+}
+
+extension Demosaic {
+    static let all: [Demosaic] = [.separation, .amaze]
+
+    var label: String {
+        switch self {
+        case .separation: return "Separation"
+        case .amaze: return "AMaZE"
+        }
+    }
+
+    /// The name the Android recipe writes, so a frame moved across keeps its reading.
+    var name: String {
+        switch self {
+        case .separation: return "SEPARATION"
+        case .amaze: return "AMAZE"
+        }
+    }
+
+    static func fromName(_ s: String?) -> Demosaic? {
+        all.first { $0.name == s }
+    }
 }
 
 extension Filter {

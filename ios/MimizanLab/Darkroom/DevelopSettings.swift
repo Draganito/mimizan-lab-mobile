@@ -3,8 +3,8 @@ import Foundation
 import MimizanCore
 
 /// How a frame is developed: the process and its filters, changeable in
-/// review. The separation is always the Mimizan one and the balance the
-/// camera's (the core's defaults); the phone offers no other.
+/// review, and which reading of the mosaic the development starts from.
+/// The balance is the camera's (the core's default).
 struct DevelopSettings: Equatable {
     var filter: Filter = .none
     /// Save a finished JPEG when this development was started by a JPEG shot.
@@ -15,6 +15,8 @@ struct DevelopSettings: Equatable {
     var plateFilters: PlateFilters = .camera
     /// The plate's primaries, the colour space of the file.
     var plateSpace: PlateSpace = .srgb
+    /// Separation, or AMaZE before the same mix. A new frame and a frame developed again take the standing one.
+    var demosaic: Demosaic = .separation
 
     var isPlate: Bool { process == .plate }
 }

@@ -58,6 +58,7 @@ struct ShotMeta: Codable, Equatable {
 /// (`PROCESS`/`FILTER` enum names). Every field past `soft` and `hard`
 /// is optional, so an older file reads; one from 0.17.36 or earlier has
 /// no lamps and reads with both at zero, which is how it was printed.
+/// One without `demosaic` reads as the separation, which is how it was developed.
 private struct RecipeFile: Codable {
     var soft: Double
     var hard: Double
@@ -67,6 +68,7 @@ private struct RecipeFile: Codable {
     var filter: String?
     var plateFilters: String?
     var plateSpace: String?
+    var demosaic: String?
 
     init(print: Print, settings: DevelopSettings) {
         soft = print.grade.soft
@@ -77,6 +79,7 @@ private struct RecipeFile: Codable {
         filter = settings.filter.name
         plateFilters = settings.plateFilters.name
         plateSpace = settings.plateSpace.name
+        demosaic = settings.demosaic.name
     }
 
     func print(standingPeak: Peak) -> Print {
@@ -89,6 +92,7 @@ private struct RecipeFile: Codable {
         s.filter = Filter.fromName(filter) ?? .none
         s.plateFilters = PlateFilters.fromName(plateFilters) ?? .camera
         s.plateSpace = PlateSpace.fromName(plateSpace) ?? .srgb
+        s.demosaic = Demosaic.fromName(demosaic) ?? .separation
         return s
     }
 }

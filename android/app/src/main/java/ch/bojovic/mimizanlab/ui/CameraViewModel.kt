@@ -14,6 +14,7 @@ import ch.bojovic.mimizanlab.camera.FlashMode
 import ch.bojovic.mimizanlab.camera.IspColor
 import ch.bojovic.mimizanlab.camera.LensInfo
 import ch.bojovic.mimizanlab.engine.Darkroom
+import ch.bojovic.mimizanlab.engine.Demosaic
 import ch.bojovic.mimizanlab.engine.DevelopSettings
 import ch.bojovic.mimizanlab.engine.PlateSpace
 import ch.bojovic.mimizanlab.engine.Process
@@ -115,9 +116,25 @@ class CameraViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { tone.collect { controller.tone = it } }
         // The review changes the standing process too; the viewfinder follows.
         viewModelScope.launch {
-            combine(darkroom.prefs.process, darkroom.prefs.filter, darkroom.prefs.plateFilters, darkroom.prefs.plateSpace) { p, m, f, s ->
-                DevelopSettings(process = p, filter = m, plateFilters = f, plateSpace = s)
-            }.collect { d -> _develop.update { it.copy(process = d.process, filter = d.filter, plateFilters = d.plateFilters, plateSpace = d.plateSpace) } }
+            combine(
+                darkroom.prefs.process,
+                darkroom.prefs.filter,
+                darkroom.prefs.plateFilters,
+                darkroom.prefs.plateSpace,
+                darkroom.prefs.demosaic,
+            ) { p, m, f, s, demo ->
+                DevelopSettings(process = p, filter = m, plateFilters = f, plateSpace = s, demosaic = demo)
+            }.collect { d ->
+                _develop.update {
+                    it.copy(
+                        process = d.process,
+                        filter = d.filter,
+                        plateFilters = d.plateFilters,
+                        plateSpace = d.plateSpace,
+                        demosaic = d.demosaic,
+                    )
+                }
+            }
         }
     }
 
@@ -294,6 +311,7 @@ class CameraViewModel(app: Application) : AndroidViewModel(app) {
     fun setFilter(f: Filter) = darkroom.prefs.setFilter(f)
     fun setPlateFilters(f: PlateFilters) = darkroom.prefs.setPlateFilters(f)
     fun setPlateSpace(s: PlateSpace) = darkroom.prefs.setPlateSpace(s)
+    fun setDemosaic(d: Demosaic) = darkroom.prefs.setDemosaic(d)
     fun setGrade(soft: Double, hard: Double) = darkroom.prefs.setGrade(soft, hard)
     /** The standing lamps of the plate: the finder in Color, the automatic JPEG, and where a new frame starts. */
     fun setLamps(red: Double, blue: Double) = darkroom.prefs.setLamps(red, blue)

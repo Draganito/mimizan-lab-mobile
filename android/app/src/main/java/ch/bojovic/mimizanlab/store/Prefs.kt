@@ -3,6 +3,7 @@ package ch.bojovic.mimizanlab.store
 import android.content.Context
 import androidx.core.content.edit
 import ch.bojovic.mimizanlab.engine.PeakLimits
+import ch.bojovic.mimizanlab.engine.Demosaic
 import ch.bojovic.mimizanlab.engine.Filter
 import ch.bojovic.mimizanlab.engine.PlateFilters
 import ch.bojovic.mimizanlab.engine.PlateSpace
@@ -10,6 +11,7 @@ import ch.bojovic.mimizanlab.engine.Process
 import ch.bojovic.mimizanlab.engine.lampLimit
 import ch.bojovic.mimizanlab.engine.paperGraded
 import ch.bojovic.mimizanlab.engine.paperStopLimit
+import ch.bojovic.mimizanlab.engine.paperTimeReach
 import ch.bojovic.mimizanlab.engine.peakLimits
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -154,6 +156,19 @@ class Prefs(context: Context) {
         sp.edit { putString(KEY_PLATE_SPACE, s.name) }
     }
 
+    private val _demosaic = MutableStateFlow(GradeMath.enumOr(sp.getString(KEY_DEMOSAIC, null), Demosaic.SEPARATION))
+    /**
+     * How a new frame is made, and a frame developed again from the roll.
+     * Separation on a fresh install: that is the paper. AMaZE is the faster
+     * reading, and the filters and the paper stay.
+     */
+    val demosaic: StateFlow<Demosaic> = _demosaic.asStateFlow()
+
+    fun setDemosaic(d: Demosaic) {
+        _demosaic.value = d
+        sp.edit { putString(KEY_DEMOSAIC, d.name) }
+    }
+
     private val _shotMode = MutableStateFlow(
         GradeMath.shotModeOf(
             sp.getString(KEY_SHOT_MODE, null),
@@ -215,6 +230,13 @@ class Prefs(context: Context) {
         /** How far either paper exposure may move, in stops: the core's `paper::STOP_LIMIT`, asked once. */
         val STOP_LIMIT: Double = paperStopLimit()
 
+        /**
+         * How far one filter's time may stand when the grade and the exposure
+         * both run to the end: the core's `paper::time_reach`. Wider than
+         * [STOP_LIMIT], so a grade the core wrote is not cut back to the slider.
+         */
+        val TIME_REACH: Double = paperTimeReach()
+
         /** How far either lamp may move, in stops: the core's `print::LAMP_LIMIT`, asked once. */
         val LAMP_LIMIT: Double = lampLimit()
 
@@ -238,15 +260,16 @@ class Prefs(context: Context) {
          * The pair [notches] twelfths of a stop harder, or softer below
          * zero, with the print's mid-grey left where it is: the core's
          * grade step, the one the desktop's wheel takes. The grade stops
-         * at 00 and at 5, and before an exposure would leave ±[STOP_LIMIT].
+         * at 00 and at 5. One filter's time may pass ±[STOP_LIMIT] and stays
+         * inside [TIME_REACH].
          */
         fun graded(soft: Double, hard: Double, notches: Int): Grade =
             paperGraded(soft, hard, notches).let { Grade(it.soft, it.hard) }
 
-        /** Twelfths of a stop, inside ±[STOP_LIMIT]; a non-finite value snaps to zero. */
-        fun snapStops(v: Double): Double = GradeMath.snapStops(v, STOP_LIMIT)
+        /** Twelfths of a stop, inside ±[TIME_REACH]; a non-finite value snaps to zero. */
+        fun snapStops(v: Double): Double = GradeMath.snapStops(v, TIME_REACH)
 
-        /** A grade, each exposure snapped and inside ±[STOP_LIMIT]. */
+        /** A grade, each exposure snapped and inside ±[TIME_REACH]. */
         fun snapGrade(soft: Double, hard: Double): Grade = Grade(snapStops(soft), snapStops(hard))
 
         private fun finiteOrZero(v: Float): Double = GradeMath.finiteOrZero(v.toDouble())
@@ -261,6 +284,7 @@ class Prefs(context: Context) {
         private const val KEY_FILTER = "filter"
         private const val KEY_PLATE_FILTERS = "plate_filters"
         private const val KEY_PLATE_SPACE = "plate_space"
+        private const val KEY_DEMOSAIC = "demosaic"
         private const val KEY_STAY_ON_FINDER = "stay_on_finder"
         private const val KEY_SHOT_MODE = "shot_mode"
         private const val KEY_ZEBRA = "finder_zebra"

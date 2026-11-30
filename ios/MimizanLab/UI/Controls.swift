@@ -57,6 +57,22 @@ struct ShotRow: View {
     }
 }
 
+/// Separation or AMaZE: how a new frame is made.
+struct DemosaicRow: View {
+    let mode: Demosaic
+    let onMode: (Demosaic) -> Void
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Text("Reading")
+            Spacer(minLength: 8)
+            ForEach(Demosaic.all, id: \.self) { m in
+                Chip(label: m.label, selected: mode == m) { onMode(m) }
+            }
+        }
+    }
+}
+
 /// Peak's mode out of `modes`: Off and Auto for the standing Peak in the
 /// settings, Custom too in the developer, where its two sliders follow.
 struct PeakRow: View {

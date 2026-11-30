@@ -878,8 +878,8 @@ dependencies = [
 
 [[package]]
 name = "mimizan-core"
-version = "0.18.17"
-source = "git+https://github.com/Draganito/mimizan?rev=079c4b082e9d85fd40f12b6c04ad13a8d2925332#079c4b082e9d85fd40f12b6c04ad13a8d2925332"
+version = "0.99.2"
+source = "git+https://github.com/Draganito/mimizan?rev=d722a4410fdac7a4e05e0e58932e9434c52b7f55#d722a4410fdac7a4e05e0e58932e9434c52b7f55"
 dependencies = [
  "image",
  "libm",
@@ -895,7 +895,7 @@ dependencies = [
 
 [[package]]
 name = "mimizan-mobile"
-version = "0.17.38"
+version = "0.17.39"
 dependencies = [
  "mimizan-core",
  "rayon",

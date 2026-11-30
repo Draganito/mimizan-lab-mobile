@@ -1,0 +1,1 @@
+Settings can develop a frame with AMaZE instead of the frequency separation. Separation stays the default. AMaZE is faster: it builds the three colours first, and the filters and the paper stay. A new frame and a frame developed again from the roll take the choice. The core is 0.99.2.

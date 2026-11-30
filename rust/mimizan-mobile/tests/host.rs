@@ -88,7 +88,8 @@ fn synthetic_develop_preview_remix_export() {
     // A stop of soft light is a different print from the base exposure.
     let pv_soft = dev.preview(1.0, 0.0).unwrap();
     assert_ne!(pv_soft.data, pv.data);
-    assert!(dev.preview(4.0, 0.0).is_err(), "exposures stay inside the slider");
+    let past = mimizan_core::paper::time_reach() + 1.0;
+    assert!(dev.preview(past, 0.0).is_err(), "exposures stay inside the paper's reach");
 
     // Remix: a red filter changes the picture on the colour patches.
     let before = dev.negative_u16_le();
@@ -153,7 +154,7 @@ fn paper_lut_is_the_print_curve() {
     let f = x - i as f64;
     let v = lut[i] as f64 + (lut[i + 1] as f64 - lut[i] as f64) * f;
     assert!((v - curve.eval(0.18)).abs() < 1e-4, "viewfinder grey {v}");
-    assert!(paper_lut(3.5, 0.0, 16).is_err());
+    assert!(paper_lut(mimizan_core::paper::time_reach() + 1.0, 0.0, 16).is_err());
     assert!((paper_stop_limit() - 3.0).abs() < 1e-12);
 }
 
@@ -161,11 +162,11 @@ fn paper_lut_is_the_print_curve() {
 /// else, from 00 to 5.
 #[test]
 fn paper_graded_changes_the_grade_and_leaves_the_grey_card_at_its_tone() {
-    use mimizan_core::paper::{grade_label, SplitGrade, GREY_DENSITY};
+    use mimizan_core::paper::{grade_ends, grade_label, time_reach, SplitGrade, GREY_DENSITY};
     let split = |p: &PaperPair| SplitGrade::new(p.soft, p.hard);
     let density = |p: &PaperPair| split(p).curve().density(0.18);
     let label = |p: &PaperPair| grade_label(split(p).curve().grade());
-    let limit = paper_stop_limit();
+    let carried = time_reach();
 
     // From the base print, as far as the fingers go: grade 5 one way,
     // grade 00 the other, and no further on another step.
@@ -178,14 +179,15 @@ fn paper_graded_changes_the_grade_and_leaves_the_grey_card_at_its_tone() {
 
     // On the way the grey card keeps its tone, to the twelfth the pair is
     // written in, and the pair is one the files can carry.
-    let reach = ((softest.hard - softest.soft) * 12.0).round() as i32..=24;
-    assert_eq!(*reach.start(), -38, "the hard light is at its limit before the soft end");
-    for n in reach {
+    let (soft_end, hard_end) = grade_ends();
+    assert_eq!(((softest.hard - softest.soft) * 12.0).round() as i32, soft_end);
+    assert_eq!(((hardest.hard - hardest.soft) * 12.0).round() as i32, hard_end);
+    for n in soft_end..=hard_end {
         let p = paper_graded(0.0, 0.0, n);
         assert!((density(&p) - GREY_DENSITY).abs() < 0.06, "{n}: grey card at {}", density(&p));
         assert!(((p.hard - p.soft) * 12.0 - f64::from(n)).abs() < 1e-9, "{n}: the grade");
         for v in [p.soft, p.hard] {
-            assert!((v * 12.0 - (v * 12.0).round()).abs() < 1e-9 && v.abs() <= limit, "{n}: {v}");
+            assert!((v * 12.0 - (v * 12.0).round()).abs() < 1e-9 && v.abs() <= carried + 1e-9, "{n}: {v}");
         }
         assert_eq!(paper_graded(p.soft, p.hard, -n), PaperPair { soft: 0.0, hard: 0.0 }, "{n}: and back");
         assert_eq!(split(&p), SplitGrade::default().graded(n), "{n}: the core's step");
@@ -491,7 +493,10 @@ fn the_plates_table_is_the_lamps_table_in_the_files_samples() {
         assert!(level(v).abs_diff(v) <= 2, "{v} is shown as {}", level(v));
     }
     assert!(plate_lut(0.0, 0.0, n, 2.5, PlateSpace::Srgb).is_err(), "lamps stay within the limit");
-    assert!(plate_lut(3.5, 0.0, n, 0.0, PlateSpace::Srgb).is_err(), "exposures stay inside the slider");
+    assert!(
+        plate_lut(mimizan_core::paper::time_reach() + 1.0, 0.0, n, 0.0, PlateSpace::Srgb).is_err(),
+        "exposures stay inside the paper's reach"
+    );
 }
 
 /// The 1:1 window of a plate is the file the export writes, sample for
@@ -627,6 +632,26 @@ fn invalid_input_is_an_error_not_a_panic() {
     assert!(normalise_weights(Weights { r: -1.0, g: 1.0, b: 1.0 }).is_err());
     let n = normalise_weights(Weights { r: 1.0, g: 1.0, b: 2.0 }).unwrap();
     assert!((n.b - 0.5).abs() < 1e-12);
+}
+
+/// AMaZE instead of the separation: the same entrance, three channels
+/// first, then the mix. A frame under the tile margin is refused.
+#[test]
+fn amaze_develops_a_mosaic_and_refuses_a_small_one() {
+    let dev = develop(
+        synthetic_input(80, 64, 1),
+        DevelopParams { demosaic: Demosaic::Amaze, preview_long_edge: 0, ..DevelopParams::default() },
+    )
+    .unwrap();
+    let plane = dev.mix_plane();
+    assert_eq!((plane.width, plane.height), (80, 64));
+    assert!(plane.data.iter().all(|v| v.is_finite()));
+    assert!(plane.data.iter().any(|v| *v > 0.0));
+    let small = develop(
+        synthetic_input(64, 48, 1),
+        DevelopParams { demosaic: Demosaic::Amaze, preview_long_edge: 0, ..DevelopParams::default() },
+    );
+    assert!(matches!(small, Err(MimizanError::Invalid { .. })));
 }
 
 /// The proof the port rests on: a RAW decoded by `rawler` on the desktop,

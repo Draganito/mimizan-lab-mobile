@@ -48,6 +48,7 @@ import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
+import ch.bojovic.mimizanlab.engine.Demosaic
 import ch.bojovic.mimizanlab.engine.Filter
 import ch.bojovic.mimizanlab.engine.PlateFilters
 import ch.bojovic.mimizanlab.engine.PlateSpace
@@ -172,6 +173,24 @@ fun ShotRow(mode: ShotMode, onMode: (ShotMode) -> Unit) {
                     selected = m == mode,
                     onClick = { onMode(m) },
                     label = { Text(m.label) },
+                    colors = FilterChipDefaults.filterChipColors(selectedContainerColor = Color(0xFF3A3A3A)),
+                )
+            }
+        }
+    }
+}
+
+/** Separation or AMaZE: how a new frame is made. */
+@Composable
+fun DemosaicRow(mode: Demosaic, onMode: (Demosaic) -> Unit) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text("Reading", Modifier.weight(1f))
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            for (m in Demosaic.entries) {
+                FilterChip(
+                    selected = m == mode,
+                    onClick = { onMode(m) },
+                    label = { Text(if (m == Demosaic.AMAZE) "AMaZE" else "Separation") },
                     colors = FilterChipDefaults.filterChipColors(selectedContainerColor = Color(0xFF3A3A3A)),
                 )
             }

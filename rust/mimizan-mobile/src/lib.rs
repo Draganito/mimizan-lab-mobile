@@ -3,13 +3,14 @@
 //! core. The Kotlin side hands over one Camera2 `RAW_SENSOR` buffer with
 //! its metadata (`develop`); the Swift side hands over the path of the
 //! Bayer DNG AVFoundation wrote (`develop_file`, feature `decode-files`).
-//! This crate ingests, separates (Alleysson/Dubois, no demosaic), mixes,
-//! previews and exports exactly as the desktop Mimizan path does.
+//! This crate ingests, separates (Alleysson/Dubois) or, when asked, demosaics
+//! with AMaZE and then mixes, previews and exports as the desktop path does.
 
 #![forbid(unsafe_code)]
 
 uniffi::setup_scaffolding!();
 
+mod amaze;
 pub mod frame;
 pub mod session;
 pub mod types;
