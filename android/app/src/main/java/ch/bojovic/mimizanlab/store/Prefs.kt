@@ -156,11 +156,11 @@ class Prefs(context: Context) {
         sp.edit { putString(KEY_PLATE_SPACE, s.name) }
     }
 
-    private val _demosaic = MutableStateFlow(GradeMath.enumOr(sp.getString(KEY_DEMOSAIC, null), Demosaic.AMAZE))
+    private val _demosaic = MutableStateFlow(GradeMath.enumOr(sp.getString(KEY_DEMOSAIC, null), Demosaic.SEPARATION))
     /**
      * How a new frame is made, and a frame developed again from the roll.
-     * AMaZE on a fresh install: it is faster, and the paper is the same.
-     * Separation reads luminance and colour apart, and the print goes further.
+     * Separation on a fresh install: the bands measured for a pixel-sharp
+     * picture. AMaZE can be chosen; it is faster, and the paper is the same.
      */
     val demosaic: StateFlow<Demosaic> = _demosaic.asStateFlow()
 

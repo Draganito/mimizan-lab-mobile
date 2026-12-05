@@ -4,7 +4,7 @@ Mimizan Lab on the phone: a camera and a darkroom. The picture is a print. Soft 
 
 <b>You develop it. You don't edit it.</b> Two moves, grade and exposure, and the picture answers. No curves, no masks, no sliders with numbers.
 
-<b>The same print, read two ways.</b> A new frame is made with AMaZE. It is fast, and the filters and the paper stay. Frequency separation can be switched on: the sensor is read as luminance and colour, the way analogue television read its signal (Alleysson, Süsstrunk and Hérault 2005; Dubois 2005), and nothing is interpolated. That print goes further. A picture already developed stays until it is developed again.
+<b>The same print, read two ways.</b> A new frame is made by frequency separation, with the bands measured for a pixel-sharp picture. The sensor is read as luminance and colour, the way analogue television read its signal (Alleysson, Süsstrunk and Hérault 2005; Dubois 2005), and nothing is interpolated. AMaZE can be switched on. It is faster, and the filters and the paper stay. A picture already developed stays until it is developed again.
 
 <b>Black and white like film.</b> Measured variable-contrast paper, soft and hard light mixed like an enlarger. Highlights roll off the way silver does.
 

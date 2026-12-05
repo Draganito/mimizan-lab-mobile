@@ -634,6 +634,30 @@ fn invalid_input_is_an_error_not_a_panic() {
     assert!((n.b - 0.5).abs() < 1e-12);
 }
 
+/// The phone's separation is the bands measured for a pixel-sharp picture,
+/// sample for sample with the same call on the core, and not the published
+/// bands.
+#[test]
+fn the_separation_is_the_pixel_sharp_bands() {
+    use mimizan_core::dubois::DuboisParams;
+    use mimizan_core::pipeline::{negative_from_frame, NegativeParams};
+
+    let input = synthetic_input(160, 120, 1);
+    let frame = mimizan_mobile::frame::to_raw_frame(&input).unwrap();
+    let dev = develop(input, DevelopParams { preview_long_edge: 0, ..DevelopParams::default() }).unwrap();
+    let mobile = dev.mix_plane();
+
+    let mut sharp = NegativeParams::default();
+    sharp.separate.dubois = DuboisParams::pixel_sharp();
+    let measured = negative_from_frame(&frame, &sharp, 0).unwrap();
+    let diff = mobile.data.iter().zip(&measured.plane.data).filter(|(a, b)| *a != *b).count();
+    assert_eq!(diff, 0, "{diff} samples differ from the pixel-sharp bands");
+
+    let published = negative_from_frame(&frame, &NegativeParams::default(), 0).unwrap();
+    let moved = mobile.data.iter().zip(&published.plane.data).filter(|(a, b)| *a != *b).count();
+    assert!(moved > 0, "the published bands would have made the same picture");
+}
+
 /// AMaZE instead of the separation: the same entrance, three channels
 /// first, then the mix. A frame under the tile margin is refused.
 #[test]
@@ -711,7 +735,10 @@ fn camera2_style_input_matches_desktop_decoder_bit_for_bit() {
     let mobile = dev.mix_plane();
 
     let t = std::time::Instant::now();
-    let desktop = negative_from_frame(&frame, &NegativeParams::default(), 0).unwrap();
+    // The phone's Dubois path is the pixel-sharp bands, not the published default.
+    let mut desktop_params = NegativeParams::default();
+    desktop_params.separate.dubois = mimizan_core::dubois::DuboisParams::pixel_sharp();
+    let desktop = negative_from_frame(&frame, &desktop_params, 0).unwrap();
     let desktop_ms = t.elapsed().as_millis();
     eprintln!("{}x{}: mobile path {mobile_ms} ms, desktop path {desktop_ms} ms", mobile.width, mobile.height);
 

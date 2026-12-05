@@ -55,8 +55,8 @@ data class DevelopSettings(
     val plateFilters: PlateFilters = PlateFilters.CAMERA,
     /** The plate's primaries, the colour space of the file. */
     val plateSpace: PlateSpace = PlateSpace.SRGB,
-    /** AMaZE, or the separation, before the same mix. A new frame and a frame developed again take the standing one. AMaZE on a fresh settings value. */
-    val demosaic: Demosaic = Demosaic.AMAZE,
+    /** Separation, or AMaZE, before the same mix. A new frame and a frame developed again take the standing one. Separation on a fresh settings value. */
+    val demosaic: Demosaic = Demosaic.SEPARATION,
 ) {
     val isPlate: Boolean get() = process == Process.PLATE
 }

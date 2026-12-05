@@ -93,8 +93,8 @@ android {
         applicationId = "ch.bojovic.mimizanlab"
         minSdk = libs.versions.minSdk.get().toInt()
         targetSdk = libs.versions.targetSdk.get().toInt()
-        versionCode = 102
-        versionName = "0.17.43"
+        versionCode = 103
+        versionName = "0.17.44"
         ndk { abiFilters += rustAbi }
     }
 

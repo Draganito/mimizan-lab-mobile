@@ -148,7 +148,7 @@ class GradeMathTest {
         // 0.15.0 wrote the grade alone; before 0.18 no process or filter.
         val p = Recipe.fromJson("""{"soft": 0.25, "hard": 0}""", limit, peakLimits, standingPeak, lampLimit)
         // 0.17.36 and earlier wrote no lamps: the frame was printed with both at zero.
-        // No demosaic field: the frame was developed with the separation, not the fresh AMaZE.
+        // No demosaic field: the frame was developed with the separation.
         assertEquals(Print(Grade(0.25, 0.0), standingPeak, Lamps.ZERO), p?.first)
         assertEquals(DevelopSettings(demosaic = Demosaic.SEPARATION), p?.second)
         // A peak object with an unknown mode is Auto at the defaults; unknown names read as the defaults too.

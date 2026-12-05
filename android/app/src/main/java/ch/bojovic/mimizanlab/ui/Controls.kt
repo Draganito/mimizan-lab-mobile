@@ -180,13 +180,13 @@ fun ShotRow(mode: ShotMode, onMode: (ShotMode) -> Unit) {
     }
 }
 
-/** AMaZE or the separation: how a new frame is made. AMaZE is the standing one. */
+/** Separation or AMaZE: how a new frame is made. Separation is the standing one. */
 @Composable
 fun DemosaicRow(mode: Demosaic, onMode: (Demosaic) -> Unit) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text("Reading", Modifier.weight(1f))
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            for (m in listOf(Demosaic.AMAZE, Demosaic.SEPARATION)) {
+            for (m in listOf(Demosaic.SEPARATION, Demosaic.AMAZE)) {
                 FilterChip(
                     selected = m == mode,
                     onClick = { onMode(m) },

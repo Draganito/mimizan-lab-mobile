@@ -161,7 +161,8 @@ final class Prefs {
     /// sRGB on the phone: Photos shows it as it is.
     private(set) var plateSpace: PlateSpace
     /// How a new frame is made, and a frame developed again from the roll.
-    /// AMaZE on a fresh install: it is faster, and the paper is the same.
+    /// Separation on a fresh install: the bands measured for a pixel-sharp
+    /// picture. AMaZE can be chosen; it is faster, and the paper is the same.
     private(set) var demosaic: Demosaic
     /// What the shutter does. Developer on a fresh install: the finder is
     /// the camera's picture, so a shot opens to be graded.
@@ -195,7 +196,7 @@ final class Prefs {
         filter = Filter.fromName(store.string(forKey: Keys.filter)) ?? .none
         plateFilters = PlateFilters.fromName(store.string(forKey: Keys.plateFilters)) ?? .camera
         plateSpace = PlateSpace.fromName(store.string(forKey: Keys.plateSpace)) ?? .srgb
-        demosaic = Demosaic.fromName(store.string(forKey: Keys.demosaic)) ?? .amaze
+        demosaic = Demosaic.fromName(store.string(forKey: Keys.demosaic)) ?? .separation
         if let raw = store.string(forKey: Keys.shotMode), let mode = ShotMode(rawValue: raw) {
             shotMode = mode
         } else if store.object(forKey: Keys.stayOnFinder) != nil {
@@ -512,7 +513,7 @@ extension PlateSpace {
 }
 
 extension Demosaic {
-    static let all: [Demosaic] = [.amaze, .separation]
+    static let all: [Demosaic] = [.separation, .amaze]
 
     var label: String {
         switch self {

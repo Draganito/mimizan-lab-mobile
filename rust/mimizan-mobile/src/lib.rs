@@ -3,8 +3,9 @@
 //! core. The Kotlin side hands over one Camera2 `RAW_SENSOR` buffer with
 //! its metadata (`develop`); the Swift side hands over the path of the
 //! Bayer DNG AVFoundation wrote (`develop_file`, feature `decode-files`).
-//! This crate ingests, separates (Alleysson/Dubois) or, when asked, demosaics
-//! with AMaZE and then mixes, previews and exports as the desktop path does.
+//! This crate ingests, separates with the pixel-sharp Dubois bands or, when
+//! asked, demosaics with AMaZE, then mixes, previews and exports as the
+//! desktop path does.
 
 #![forbid(unsafe_code)]
 

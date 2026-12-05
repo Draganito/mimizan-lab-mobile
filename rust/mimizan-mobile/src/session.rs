@@ -7,6 +7,7 @@ use crate::frame::{as_shot_from_gains, matrix_of, to_raw_frame};
 use crate::types::*;
 use mimizan_core::calib::CameraFile;
 use mimizan_core::decode::{RawFrame, SensorKind};
+use mimizan_core::dubois::DuboisParams;
 use mimizan_core::icc::GrayTrc;
 use mimizan_core::mix::{mix, Weights as CoreWeights};
 use mimizan_core::pipeline::{negative_from_frame, plate_base, scene_range, NegativeInfo, NegativeParams};
@@ -17,7 +18,7 @@ use mimizan_core::plate::{
 use mimizan_core::print::{self as pr, orient, PrintOutput, PrintParams, PrintSource};
 use mimizan_core::recipe::{Peak, Recipe, Sharpen};
 use mimizan_core::resize::{fit_dims, resize};
-use mimizan_core::separate::Separation;
+use mimizan_core::separate::{SeparateParams, Separation};
 use mimizan_core::tiffout::{write_gray16_range, write_gray8, TiffMeta};
 use mimizan_core::tone::{render, Tone, ToneMap};
 use mimizan_core::usm::{kernel_radius, unsharp};
@@ -154,11 +155,22 @@ pub fn frame_info_impl(path: &str) -> Result<FrameInfo> {
     })
 }
 
+/// The separation this development runs. Dubois is only the bands measured
+/// for a pixel-sharp picture. Adaptive and Off keep their own parameters;
+/// the phone does not offer them.
+fn separate_for(mode: SeparationMode) -> SeparateParams {
+    let mut p = SeparateParams { mask: mode.mask_mode(), ..SeparateParams::default() };
+    if mode == SeparationMode::Dubois {
+        p.dubois = DuboisParams::pixel_sharp();
+    }
+    p
+}
+
 /// The common part: the negative at full size, the separation kept.
 fn develop_frame(frame: RawFrame, params: DevelopParams, t_all: Instant) -> Result<Developed> {
     let mut p = NegativeParams { keep_separation: true, ..NegativeParams::default() };
     p.ingest.wb = params.white_balance.core();
-    p.separate.mask = params.separation.mask_mode();
+    p.separate = separate_for(params.separation);
     if let Some(cam) = camera_file_of(&params)? {
         p = p.with_camera_file(cam);
     }
@@ -1032,5 +1044,26 @@ impl Developed {
             Err(p) => p.into_inner(),
         };
         mix(&g.sep, &g.weights)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::separate_for;
+    use crate::types::SeparationMode;
+    use mimizan_core::dubois::DuboisParams;
+    use mimizan_core::separate::MaskMode;
+
+    #[test]
+    fn only_dubois_takes_the_pixel_sharp_bands() {
+        let dubois = separate_for(SeparationMode::Dubois);
+        assert_eq!(dubois.mask, MaskMode::Dubois);
+        assert_eq!(dubois.dubois, DuboisParams::pixel_sharp());
+        assert_ne!(dubois.dubois, DuboisParams::default());
+        for mode in [SeparationMode::Adaptive, SeparationMode::Off] {
+            let p = separate_for(mode);
+            assert_eq!(p.mask, mode.mask_mode());
+            assert_eq!(p.dubois, DuboisParams::default());
+        }
     }
 }

@@ -116,9 +116,10 @@ frame:
 
 * `RawMeta.toRawInput(pixels)` -> `develop(input, params)`; `params` are
   `default_develop_params()` with the shot's filter and the camera file
-  text (the separation is Dubois and the balance the camera's: the
-  core's defaults, the phone offers no other). Every development is at
-  full size; a small print is the same development on a smaller sheet.
+  text (the separation is Dubois with the bands measured for a
+  pixel-sharp picture, and the balance the camera's; the phone offers
+  no other bands). Every development is at full size; a small print is
+  the same development on a smaller sheet.
 * Rust (`session.rs::develop_impl`): `to_raw_frame` validates and converts
   LE bytes to `u16` (rayon), then `negative_from_frame` with
   `keep_separation = true`. The three separation planes (L̂, Ĉ1', Ĉ2')

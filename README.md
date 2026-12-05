@@ -21,14 +21,15 @@ is pretended, because nothing has to be.
 and the picture answers. No curves, no masks, no sliders with numbers.
 When it's done, it's done.
 
-**The same print, read two ways.** A new frame is made with AMaZE. It
-is fast, and the filters and the paper stay. Frequency separation can
-be switched on. Then the sensor is read as luminance and colour, the
-way analogue television read its signal
+**The same print, read two ways.** A new frame is made by frequency
+separation, with the bands measured for a pixel-sharp picture. The
+sensor is read as luminance and colour, the way analogue television
+read its signal
 ([Alleysson, Süsstrunk and Hérault 2005](https://doi.org/10.1109/TIP.2004.841200),
 [Dubois 2005](https://doi.org/10.1109/LSP.2005.859503)), and nothing is
-interpolated. That print goes further. A picture already developed
-stays until it is developed again.
+interpolated. AMaZE can be switched on. It is faster, and the filters
+and the paper stay. A picture already developed stays until it is
+developed again.
 
 **Black and white like film.** Measured variable-contrast paper, soft
 and hard light mixed like an enlarger. Highlights roll off the way
@@ -66,7 +67,8 @@ because that is the form AVFoundation hands over.
 A short handbook for the phone and the desktop window:
 [docs/HANDBOOK.md](https://github.com/Draganito/mimizan/blob/main/docs/HANDBOOK.md).
 The phone prints on the same paper as the desktop. A frame starts with
-AMaZE; the frequency separation is there when that print is wanted.
+the separation, the bands measured for a pixel-sharp picture. AMaZE is
+there when that reading is wanted.
 
 ## Which phones
 
