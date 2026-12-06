@@ -370,24 +370,17 @@ final class ReviewViewModel {
         }
     }
 
-    /// The raw frame itself, the DNG as the camera handed it over, copied
-    /// out of the cache into Files: for the desktop, or for sending a
-    /// frame to someone who wants to look at the sensor's own numbers.
-    /// Part of the full-resolution purchase, as the two TIFFs are.
+    /// The raw frame is already in Files, written at the shutter. This
+    /// points the share sheet at it. It is not part of the purchase:
+    /// the purchase is the full-size print.
     func exportDng() {
-        guard fullResolution else { unlockRequested = true; return }
         let src = darkroom.cache.rawFile(name)
-        let fileName = "\(name).dng"
-        let exporter = darkroom.exporter
-        exporting = "DNG"
-        Task {
-            let result: Result<[URL], Error> = await gate.run {
-                Result<[URL], Error> {
-                    [try exporter.place(fileName: fileName) { try FileManager.default.copyItem(atPath: src.path, toPath: $0) }]
-                }
-            }
-            finishExport("DNG", result)
+        guard FileManager.default.fileExists(atPath: src.path) else {
+            message = "The DNG is not in Files"
+            return
         }
+        lastExport = src
+        message = "The DNG is in Files › Mimizan Lab"
     }
 
     private func export(_ label: String, _ f: @escaping @Sendable (Developed, String, String, Exporter) throws -> [URL]) {

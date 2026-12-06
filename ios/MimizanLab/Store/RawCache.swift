@@ -1,7 +1,7 @@
-// App-private copy of every frame: `<name>.dng` as AVFoundation wrote it,
-// `<name>.json`, the metadata the roll shows, and `<name>.grade`, the
-// print (grade, Peak and the plate's lamps). A shot can be developed again later from the
-// file alone. Oldest frames go first when the cache exceeds the budget.
+// Each frame's DNG lives in `Documents/Mimizan Lab`, which Files shows when
+// the phone is plugged in. `<name>.json`, `<name>.grade` and the thumbnail
+// stay in the cache. A shot is developed again from the DNG. The DNG is not
+// deleted to stay under a budget: it is the negative.
 import CoreGraphics
 import Foundation
 import ImageIO
@@ -99,22 +99,25 @@ private struct RecipeFile: Codable {
 
 final class RawCache: @unchecked Sendable {
     let dir: URL
-    private let budgetBytes: Int64
+    /// `Documents/Mimizan Lab`, the same folder exports use. The DNG is written here at capture.
+    let framesDir: URL
     private let fm = FileManager.default
 
-    init(budgetBytes: Int64 = 1_500 << 20) {
+    init() {
         let base = fm.urls(for: .cachesDirectory, in: .userDomainMask)[0]
         dir = base.appendingPathComponent("raw", isDirectory: true)
-        self.budgetBytes = budgetBytes
+        let docs = fm.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        framesDir = docs.appendingPathComponent("Mimizan Lab", isDirectory: true)
         try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
-        // The cache is re-creatable from nothing but a loss; never in a backup.
+        try? fm.createDirectory(at: framesDir, withIntermediateDirectories: true)
+        // The index is re-creatable from the DNG; never in a backup. The DNG itself is a document.
         var values = URLResourceValues()
         values.isExcludedFromBackup = true
         var d = dir
         try? d.setResourceValues(values)
     }
 
-    func rawFile(_ name: String) -> URL { dir.appendingPathComponent("\(name).dng") }
+    func rawFile(_ name: String) -> URL { framesDir.appendingPathComponent("\(name).dng") }
     func metaFile(_ name: String) -> URL { dir.appendingPathComponent("\(name).json") }
     /// This frame's print, as the developer last left it: the desktop's recipe beside the RAW.
     func printFile(_ name: String) -> URL { dir.appendingPathComponent("\(name).grade") }
@@ -205,11 +208,12 @@ final class RawCache: @unchecked Sendable {
 
     func removeAll() {
         for f in files() { try? fm.removeItem(at: f) }
+        for f in frameFiles() where f.pathExtension == "dng" { try? fm.removeItem(at: f) }
     }
 
-    /// Bytes on disk for all cached frames.
+    /// Bytes of the DNGs in Files.
     func sizeBytes() -> Int64 {
-        files().reduce(0) { $0 + size(of: $1) }
+        frameFiles().filter { $0.pathExtension == "dng" }.reduce(0) { $0 + size(of: $1) }
     }
 
     /// Names of cached frames (both files present), newest first.
@@ -228,30 +232,25 @@ final class RawCache: @unchecked Sendable {
     private static let orphanAge: TimeInterval = 60
 
     private func trim(keep: String) {
-        let raws = files().filter { $0.pathExtension == "dng" }.sorted { modified($0) < modified($1) }
-        var total = raws.reduce(0) { $0 + size(of: $1) }
+        // A finished DNG stays. Only an orphan older than a minute, from a
+        // putRaw whose commit never arrived, is removed.
         let now = Date()
-        for f in raws {
+        for f in frameFiles() where f.pathExtension == "dng" {
             let name = f.deletingPathExtension().lastPathComponent
             if name == keep { continue }
-            if fm.fileExists(atPath: metaFile(name).path) {
-                // A frame: goes only while the cache is over budget, oldest first.
-                if total <= budgetBytes { continue }
-            } else if now.timeIntervalSince(modified(f)) < RawCache.orphanAge {
-                // A frame still being written, whatever the budget says.
-                continue
-            }
-            // An old orphan from an interrupted put() is never a frame; it goes regardless of the budget.
-            total -= size(of: f)
-            remove(name)
+            if fm.fileExists(atPath: metaFile(name).path) { continue }
+            if now.timeIntervalSince(modified(f)) < RawCache.orphanAge { continue }
+            try? fm.removeItem(at: f)
         }
-        // Sidecars whose frame is gone (a `commit` that landed after a
-        // `removeAll`, a DNG swept earlier) are never a frame either.
-        let dngs = Set(files().filter { $0.pathExtension == "dng" }.map { $0.deletingPathExtension().lastPathComponent })
+        let dngs = Set(frameFiles().filter { $0.pathExtension == "dng" }.map { $0.deletingPathExtension().lastPathComponent })
         for f in files() where f.pathExtension != "dng" {
             let name = f.deletingPathExtension().lastPathComponent
             if name != keep, !dngs.contains(name), now.timeIntervalSince(modified(f)) >= RawCache.orphanAge { try? fm.removeItem(at: f) }
         }
+    }
+
+    private func frameFiles() -> [URL] {
+        (try? fm.contentsOfDirectory(at: framesDir, includingPropertiesForKeys: [.fileSizeKey, .contentModificationDateKey])) ?? []
     }
 
     private func files() -> [URL] {

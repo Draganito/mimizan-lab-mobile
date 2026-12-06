@@ -34,6 +34,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
+import ch.bojovic.mimizanlab.engine.Darkroom
 import ch.bojovic.mimizanlab.ui.CameraScreen
 import ch.bojovic.mimizanlab.ui.CameraViewModel
 import ch.bojovic.mimizanlab.ui.ReviewScreen
@@ -92,11 +93,16 @@ private fun App() {
         granted = result[Manifest.permission.CAMERA] == true ||
             ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
         asked = true
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.READ_MEDIA_IMAGES) == PackageManager.PERMISSION_GRANTED) {
+            Darkroom.get(context).rescan()
+        }
     }
     val wanted = remember {
         buildList {
             add(Manifest.permission.CAMERA)
             add(Manifest.permission.POST_NOTIFICATIONS)
+            // The album is how a reinstall finds DNGs written by the previous one.
+            add(Manifest.permission.READ_MEDIA_IMAGES)
             // Runtime permission since Android 17 for the orientation sensor.
             if (Build.VERSION.SDK_INT >= 37) add("android.permission.OTHER_SENSORS")
         }.toTypedArray()

@@ -52,7 +52,7 @@ struct RollView: View {
             Button("Delete", role: .destructive) { if let n = toDelete { darkroom.delete(n) }; toDelete = nil }
             Button("Cancel", role: .cancel) { toDelete = nil }
         } message: {
-            Text("The raw frame leaves the app for good; it can no longer be developed again. Pictures already exported stay.")
+            Text("Deletes this DNG from Files › Mimizan Lab. It can no longer be developed. Exported pictures stay.")
         }
     }
 }

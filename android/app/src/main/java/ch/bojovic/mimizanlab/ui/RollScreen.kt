@@ -117,7 +117,7 @@ fun RollScreen(onOpen: (String) -> Unit, onBack: () -> Unit) {
         AlertDialog(
             onDismissRequest = { toDelete = null },
             title = { Text("Delete $name?") },
-            text = { Text("The raw frame leaves the app for good; it can no longer be developed again. Pictures already exported to the gallery stay.") },
+            text = { Text("Deletes this DNG from Pictures/Mimizan Lab. It can no longer be developed. Exported JPEGs and TIFFs stay.") },
             confirmButton = { TextButton(onClick = { darkroom.delete(name); toDelete = null }) { Text("Delete") } },
             dismissButton = { TextButton(onClick = { toDelete = null }) { Text("Cancel") } },
         )

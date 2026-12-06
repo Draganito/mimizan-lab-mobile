@@ -89,8 +89,8 @@ data class Shot(
 /**
  * Process-wide state of the roll: what was shot, what is developed and the
  * one [Developed] negative that is kept in memory (the rest can be developed
- * again from the [RawCache]). The raw frame lives only in the app cache; the
- * gallery receives finished pictures. The [DevelopService] drains [runNext].
+ * again from the [RawCache]). The raw frame is the CFA DNG in
+ * `Pictures/Mimizan Lab`. The [DevelopService] drains [runNext].
  */
 class Darkroom private constructor(private val context: Context) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -106,7 +106,7 @@ class Darkroom private constructor(private val context: Context) {
     val shots: StateFlow<List<Shot>> = _shots.asStateFlow()
 
     private val _cacheBytes = MutableStateFlow(0L)
-    /** Size of the raw cache on disk. */
+    /** Bytes of the DNGs in Pictures/Mimizan Lab. */
     val cacheBytes: StateFlow<Long> = _cacheBytes.asStateFlow()
 
     private val _current = MutableStateFlow<Negative?>(null)
@@ -130,23 +130,29 @@ class Darkroom private constructor(private val context: Context) {
     )
 
     init {
-        // Frames from an earlier run are still in the cache: list them so
-        // they can be developed again.
-        scope.launch {
-            val standing = prefs.standingPrint
-            val restored = cache.names().mapNotNull { name ->
-                cache.loadMeta(name)?.let {
-                    val recipe = cache.loadRecipe(name, standing.peak)
-                    Shot(
-                        name, it, recipe?.second ?: DevelopSettings(), recipe?.first ?: standing,
-                        ShotStatus.Cached, thumbnail = cache.loadThumb(name),
-                    )
-                }
+        scope.launch { restoreRoll() }
+    }
+
+    /** Album first, so a reinstall finds the DNGs, then the private index. */
+    fun rescan() {
+        scope.launch(Dispatchers.IO) { restoreRoll() }
+    }
+
+    private suspend fun restoreRoll() {
+        withContext(Dispatchers.IO) { cache.adoptAlbum() }
+        val standing = prefs.standingPrint
+        val restored = cache.names().mapNotNull { name ->
+            cache.loadMeta(name)?.let {
+                val recipe = cache.loadRecipe(name, standing.peak)
+                Shot(
+                    name, it, recipe?.second ?: DevelopSettings(), recipe?.first ?: standing,
+                    ShotStatus.Cached, thumbnail = cache.loadThumb(name),
+                )
             }
-            // A frame shot in the first moment of this run is already listed.
-            if (restored.isNotEmpty()) _shots.update { list -> restored.filter { r -> list.none { it.name == r.name } } + list }
-            refreshCacheSize()
         }
+        // A frame shot in the first moment of this run is already listed.
+        if (restored.isNotEmpty()) _shots.update { list -> restored.filter { r -> list.none { it.name == r.name } } + list }
+        refreshCacheSize()
     }
 
     /**
@@ -167,14 +173,12 @@ class Darkroom private constructor(private val context: Context) {
         }
         scope.launch(Dispatchers.IO) {
             try {
-                val busy = queueLock.withLock { queue.toSet() } + setOfNotNull(_current.value?.name)
-                cache.put(name, capture.pixels, meta, print, settings, protect = busy)
+                cache.put(name, capture.pixels, meta, print, settings)
             } catch (t: Throwable) {
                 Log.e(TAG, "save $name", t)
                 updateShot(name) { it.copy(status = ShotStatus.Failed(t.message ?: "could not save the frame")) }
                 return@launch
             }
-            // The cache may have dropped old frames to stay in budget.
             syncWithCache()
             if (developNow) enqueue(name, settings)
             else updateShot(name) { it.copy(status = ShotStatus.Cached) }
@@ -183,8 +187,8 @@ class Darkroom private constructor(private val context: Context) {
     }
 
     /**
-     * Forget a frame: raw + meta leave the cache, the negative leaves memory
-     * if it is this one. Pictures already in the gallery stay.
+     * Forget a frame: its DNG leaves the album and the negative leaves memory.
+     * Exported JPEGs and TIFFs stay.
      */
     fun delete(name: String) {
         scope.launch(Dispatchers.IO) {
@@ -199,7 +203,7 @@ class Darkroom private constructor(private val context: Context) {
         }
     }
 
-    /** Empty the roll: every cached frame goes, the gallery is untouched. */
+    /** Empty the roll: every DNG in the album goes. Exported JPEGs and TIFFs stay. */
     fun deleteAll() {
         scope.launch(Dispatchers.IO) {
             queueLock.withLock { queue.clear() }
@@ -270,9 +274,8 @@ class Darkroom private constructor(private val context: Context) {
             // frame. The handle is closed unless it reached `_current`.
             var developed: Developed? = null
             try {
-                val (meta, pixels) = withContext(Dispatchers.IO) { cache.load(name) } ?: error("frame not in cache")
-                val input = meta.toRawInput(pixels)
-                val params = paramsFor(meta, shot.settings)
+                val input = withContext(Dispatchers.IO) { cache.loadInput(name) } ?: error("frame not in the album")
+                val params = paramsFor(shot.meta, shot.settings)
                 val t0 = System.nanoTime()
                 val d = develop(input, params)
                 developed = d

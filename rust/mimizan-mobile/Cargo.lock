@@ -879,7 +879,7 @@ dependencies = [
 [[package]]
 name = "mimizan-core"
 version = "0.99.10"
-source = "git+https://github.com/Draganito/mimizan?rev=a833b797ba85579e0b345f2fb74799733e4ca137#a833b797ba85579e0b345f2fb74799733e4ca137"
+source = "git+https://github.com/Draganito/mimizan?rev=4f9f50d06beeaa9baf61fafb491ffc0a345a4b0f#4f9f50d06beeaa9baf61fafb491ffc0a345a4b0f"
 dependencies = [
  "image",
  "libm",
@@ -895,12 +895,13 @@ dependencies = [
 
 [[package]]
 name = "mimizan-mobile"
-version = "0.17.44"
+version = "0.17.45"
 dependencies = [
  "mimizan-core",
  "rayon",
  "serde_json",
  "thiserror",
+ "tiff",
  "tracing",
  "tracing-android",
  "tracing-subscriber",

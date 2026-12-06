@@ -92,6 +92,8 @@ data class RawMeta(
     val lens: String,
     val cameraId: String,
     val capturedAtEpochMs: Long,
+    /** EXIF LightSource of [xyzToCam]. 21 is D65. 0 when the sensor gave no matrix. */
+    val illuminant: Int,
 ) {
     fun toJson(): JSONObject = JSONObject().apply {
         put("make", make); put("model", model)
@@ -109,6 +111,7 @@ data class RawMeta(
         focalMm?.let { put("focal_mm", it) }
         put("lens", lens); put("camera_id", cameraId)
         put("captured_at_ms", capturedAtEpochMs)
+        put("illuminant", illuminant)
     }
 
     fun toRawInput(pixels: ByteArray): RawInput = RawInput(
@@ -157,6 +160,7 @@ data class RawMeta(
             lens = o.optString("lens"),
             cameraId = o.optString("camera_id"),
             capturedAtEpochMs = o.optLong("captured_at_ms"),
+            illuminant = o.optInt("illuminant"),
         )
 
         private fun JSONArray.toDoubles() = DoubleArray(length()) { getDouble(it) }
@@ -194,7 +198,7 @@ object RawFrameBridge {
         val gains = r.get(CaptureResult.COLOR_CORRECTION_GAINS)
         val wb = gains?.let { doubleArrayOf(it.red.toDouble(), it.greenEven.toDouble(), it.greenOdd.toDouble(), it.blue.toDouble()) }
 
-        val xyz = colourMatrix(ch)
+        val colour = colourMatrix(ch)
 
         return RawMeta(
             make = Build.MANUFACTURER,
@@ -207,7 +211,7 @@ object RawFrameBridge {
             crop = crop,
             tiffOrientation = c.tiffOrientation,
             wbGains = wb,
-            xyzToCam = xyz,
+            xyzToCam = colour?.values,
             iso = r.get(CaptureResult.SENSOR_SENSITIVITY),
             exposureNs = r.get(CaptureResult.SENSOR_EXPOSURE_TIME),
             fNumber = r.get(CaptureResult.LENS_APERTURE)?.toDouble(),
@@ -215,6 +219,7 @@ object RawFrameBridge {
             lens = c.lensLabel,
             cameraId = c.cameraId,
             capturedAtEpochMs = c.capturedAtEpochMs,
+            illuminant = colour?.illuminant ?: 0,
         )
     }
 
@@ -224,18 +229,24 @@ object RawFrameBridge {
      * illuminant is D65 (21), as the desktop reads the D65 matrix first;
      * else the first one. The plate's `Camera` filters are built from it.
      */
-    fun colourMatrix(ch: CameraCharacteristics): DoubleArray? {
+    /** The matrix and the EXIF LightSource code of the illuminant it was measured under. */
+    data class ColourMatrix(val values: DoubleArray, val illuminant: Int)
+
+    fun colourMatrix(ch: CameraCharacteristics): ColourMatrix? {
         val ill1 = ch.get(CameraCharacteristics.SENSOR_REFERENCE_ILLUMINANT1)
         val ill2 = ch.get(CameraCharacteristics.SENSOR_REFERENCE_ILLUMINANT2)?.toInt()
         val t1 = ch.get(CameraCharacteristics.SENSOR_COLOR_TRANSFORM1)
         val t2 = ch.get(CameraCharacteristics.SENSOR_COLOR_TRANSFORM2)
-        val t = when {
-            ill2 == D65 && t2 != null -> t2
-            ill1 == D65 && t1 != null -> t1
-            else -> t1 ?: t2
-        } ?: return null
+        val (t, ill) = when {
+            ill2 == D65 && t2 != null -> t2 to D65
+            ill1 == D65 && t1 != null -> t1 to D65
+            t1 != null -> t1 to (ill1 ?: 0)
+            t2 != null -> t2 to (ill2 ?: 0)
+            else -> return null
+        }
         // getElement(column, row): the matrix stored row-major.
-        return DoubleArray(9) { i -> t.getElement(i % 3, i / 3).toDouble() }
+        val values = DoubleArray(9) { i -> t.getElement(i % 3, i / 3).toDouble() }
+        return ColourMatrix(values, ill)
     }
 
     /** `SENSOR_REFERENCE_ILLUMINANT*` value for D65 (the DNG/EXIF code). */

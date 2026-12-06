@@ -144,7 +144,7 @@ object Lenses {
             hasAutoFocus = minFocus > 0f,
             hasFlash = hasFlash,
             cfa = c.get(CameraCharacteristics.SENSOR_INFO_COLOR_FILTER_ARRANGEMENT) ?: 0,
-            xyzToCam = RawFrameBridge.colourMatrix(c),
+            xyzToCam = RawFrameBridge.colourMatrix(c)?.values,
         )
     }
 }

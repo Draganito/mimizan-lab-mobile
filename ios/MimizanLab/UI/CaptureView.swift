@@ -408,7 +408,7 @@ struct SettingsSheet: View {
                     Text("Storage").font(.headline).padding(.top, 16)
                     HStack {
                         VStack(alignment: .leading) {
-                            Text("Raw frames in the app: \(shots.count) · \(Format.bytes(vm.darkroom.cacheBytes))")
+                            Text("Raw frames in Files › Mimizan Lab: \(shots.count) · \(Format.bytes(vm.darkroom.cacheBytes))")
                             Text("Pictures in Files and Photos are not touched.").font(.caption).foregroundStyle(.gray)
                         }
                         Spacer()
@@ -445,7 +445,7 @@ struct SettingsSheet: View {
                 Button("Delete all", role: .destructive) { vm.darkroom.deleteAll() }
                 Button("Cancel", role: .cancel) {}
             } message: {
-                Text("Every raw frame leaves the app for good (\(Format.bytes(vm.darkroom.cacheBytes))). Pictures already in Files and Photos stay.")
+                Text("Deletes every DNG in Files › Mimizan Lab (\(Format.bytes(vm.darkroom.cacheBytes))). Exported pictures stay.")
             }
         }
     }

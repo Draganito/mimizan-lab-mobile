@@ -1,0 +1,1 @@
+Each frame is a CFA DNG in Pictures/Mimizan Lab, with the capture metadata, so it is there when the phone is plugged in. The app develops that file. The core is 0.99.10.

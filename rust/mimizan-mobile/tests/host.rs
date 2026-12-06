@@ -750,6 +750,44 @@ fn camera2_style_input_matches_desktop_decoder_bit_for_bit() {
     assert_eq!(info.orientation as u16, desktop.orientation);
 }
 
+/// The Android entrance: the CFA DNG `write_cfa_dng` writes is the frame
+/// `develop` sees, and rawler (the desktop decoder) develops that file to
+/// the same negative.
+#[cfg(feature = "decode-files")]
+#[test]
+fn cfa_dng_matches_develop_and_rawler() {
+    let dir = tmp_dir("cfa-dng");
+    let path = dir.join("frame.dng");
+    let mut input = synthetic_input(96, 64, 6);
+    input.wb_gains = Some(vec![2.0, 1.0, 1.0, 2.0]);
+    input.black_tile = vec![64.0, 80.0, 48.0, 96.0];
+    input.crop = Some(RawRect { x: 2, y: 2, width: 92, height: 60 });
+    input.xyz_to_cam = Some(vec![1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0]);
+    input.exposure = Some(ExposureInfo {
+        iso: Some(200),
+        exposure_ns: Some(10_000_000),
+        f_number: Some(2.0),
+        focal_mm: Some(24.0),
+        lens: Some("Pixel 9 back".into()),
+    });
+    mimizan_mobile::cfa_dng::write_cfa_dng(path.to_string_lossy().into_owned(), input, 21, 1_700_000_000_000, 60).unwrap();
+
+    let back = mimizan_mobile::cfa_dng::read_cfa_dng(path.to_string_lossy().into_owned()).unwrap();
+    let params = DevelopParams { preview_long_edge: 0, ..DevelopParams::default() };
+    let from_bytes = develop(back, params.clone()).unwrap().mix_plane();
+    let from_file = develop_file(path.to_string_lossy().into_owned(), params).unwrap().mix_plane();
+    assert_eq!(from_bytes.data.len(), from_file.data.len());
+    let diff = from_bytes.data.iter().zip(&from_file.data).filter(|(a, b)| *a != *b).count();
+    assert_eq!(diff, 0, "{diff} samples differ between the DNG reader and rawler");
+
+    let info = frame_info(path.to_string_lossy().into_owned()).unwrap();
+    assert_eq!(info.pattern, BayerPattern::Rggb);
+    assert_eq!(info.orientation, 6);
+    assert_eq!(info.make, "Google");
+    assert_eq!(info.exposure.iso, Some(200));
+    assert_eq!(info.exposure.lens.as_deref(), Some("Pixel 9 back"));
+}
+
 /// The iOS entrance: `develop_file` on the path (the DNG AVFoundation
 /// wrote, here any RAW) is the Camera2-style path bit for bit, and
 /// `frame_info` reads what the decoder reads.

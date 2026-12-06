@@ -12,6 +12,7 @@
 uniffi::setup_scaffolding!();
 
 mod amaze;
+pub mod cfa_dng;
 pub mod frame;
 pub mod session;
 pub mod types;

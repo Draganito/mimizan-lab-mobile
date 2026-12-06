@@ -389,7 +389,7 @@ fun CameraScreen(vm: CameraViewModel, onOpenShot: (String) -> Unit, onOpenRoll: 
                 Text("Storage", style = MaterialTheme.typography.titleMedium)
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text("Raw frames in the app: ${shots.size} · ${Format.bytes(cacheBytes)}")
+                        Text("Raw frames in Pictures/Mimizan Lab: ${shots.size} · ${Format.bytes(cacheBytes)}")
                         Text("Pictures in the gallery are not touched.", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
                     }
                     val rollBusy = shots.any {
@@ -417,7 +417,7 @@ fun CameraScreen(vm: CameraViewModel, onOpenShot: (String) -> Unit, onOpenRoll: 
         AlertDialog(
             onDismissRequest = { confirmDeleteAll = false },
             title = { Text("Delete all ${shots.size} frames?") },
-            text = { Text("Every raw frame leaves the app for good (${Format.bytes(cacheBytes)}). Pictures already in the gallery stay.") },
+            text = { Text("Deletes every DNG in Pictures/Mimizan Lab (${Format.bytes(cacheBytes)}). Exported JPEGs and TIFFs stay.") },
             confirmButton = { TextButton(onClick = { vm.darkroom.deleteAll(); confirmDeleteAll = false }) { Text("Delete all") } },
             dismissButton = { TextButton(onClick = { confirmDeleteAll = false }) { Text("Cancel") } },
         )
