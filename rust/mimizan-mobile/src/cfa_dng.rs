@@ -127,7 +127,11 @@ fn ascii_even(s: &str) -> Cow<'_, str> {
     } else {
         Cow::Owned(s.chars().filter(|&c| c != '\0').map(|c| if c.is_ascii() { c } else { '?' }).collect())
     };
-    if (clean.len() + 1).is_multiple_of(2) { clean } else { Cow::Owned(format!("{clean} ")) }
+    if (clean.len() + 1).is_multiple_of(2) {
+        clean
+    } else {
+        Cow::Owned(format!("{clean} "))
+    }
 }
 
 fn cfa_bytes(p: BayerPattern) -> [u8; 4] {
@@ -145,20 +149,22 @@ fn pattern_of(bytes: &[u8]) -> Result<BayerPattern> {
         [1, 0, 2, 1] => Ok(BayerPattern::Grbg),
         [1, 2, 0, 1] => Ok(BayerPattern::Gbrg),
         [2, 1, 1, 0] => Ok(BayerPattern::Bggr),
-        other => Err(MimizanError::Unsupported { msg: format!("CFA pattern {other:?} is not a 2x2 Bayer tile") }),
+        other => {
+            Err(MimizanError::Unsupported { msg: format!("CFA pattern {other:?} is not a 2x2 Bayer tile") })
+        }
     }
 }
 
 fn samples_of(input: &RawInput) -> Result<Vec<u16>> {
-    let n = (input.width as usize).checked_mul(input.height as usize).ok_or_else(|| MimizanError::Invalid {
-        msg: format!("frame {}x{} overflows", input.width, input.height),
+    let n = (input.width as usize).checked_mul(input.height as usize).ok_or_else(|| {
+        MimizanError::Invalid { msg: format!("frame {}x{} overflows", input.width, input.height) }
     })?;
     if input.data.len() != n * 2 {
         return Err(MimizanError::Invalid {
             msg: format!("data has {} bytes, expected {}x{}x2", input.data.len(), input.width, input.height),
         });
     }
-    Ok(input.data.chunks_exact(2).map(|p| u16::from_le_bytes([p[0], p[1]])).collect())
+    Ok(input.data.as_chunks::<2>().0.iter().map(|p| u16::from_le_bytes(*p)).collect())
 }
 
 fn exposure_rational(ns: u64) -> (u32, u32) {
@@ -210,16 +216,27 @@ fn exif_datetime(epoch_ms: i64, offset_minutes: i32) -> (String, String, String)
 /// `offset_minutes` it becomes `DateTimeOriginal` and `OffsetTime`.
 /// A zero instant omits the clock.
 #[uniffi::export]
-pub fn write_cfa_dng(path: String, input: RawInput, illuminant: u16, captured_at_ms: i64, offset_minutes: i32) -> Result<()> {
+pub fn write_cfa_dng(
+    path: String,
+    input: RawInput,
+    illuminant: u16,
+    captured_at_ms: i64,
+    offset_minutes: i32,
+) -> Result<()> {
     if cfg!(target_endian = "big") {
-        return Err(MimizanError::Unsupported { msg: "the CFA DNG writer runs on a little-endian host".into() });
+        return Err(MimizanError::Unsupported {
+            msg: "the CFA DNG writer runs on a little-endian host".into(),
+        });
     }
     if input.width < 2 || input.height < 2 {
-        return Err(MimizanError::Invalid { msg: format!("frame {}x{} is too small", input.width, input.height) });
+        return Err(MimizanError::Invalid {
+            msg: format!("frame {}x{} is too small", input.width, input.height),
+        });
     }
     let samples = samples_of(&input)?;
     let file = File::create(&path).map_err(|e| MimizanError::Io { msg: e.to_string() })?;
-    let mut enc = TiffEncoder::new(BufWriter::new(file)).map_err(|e| MimizanError::Io { msg: e.to_string() })?;
+    let mut enc =
+        TiffEncoder::new(BufWriter::new(file)).map_err(|e| MimizanError::Io { msg: e.to_string() })?;
 
     let clock = (captured_at_ms != 0).then(|| exif_datetime(captured_at_ms, offset_minutes));
     let exif_at = {
@@ -262,7 +279,8 @@ pub fn write_cfa_dng(path: String, input: RawInput, illuminant: u16, captured_at
         d.write_tag(Tag::PlanarConfiguration, 1u16).map_err(io_err)?;
         d.write_tag(Tag::Make, &*ascii_even(&input.make)).map_err(io_err)?;
         d.write_tag(Tag::Model, &*ascii_even(&input.model)).map_err(io_err)?;
-        d.write_tag(Tag::Software, &*ascii_even(concat!("Mimizan Lab ", env!("CARGO_PKG_VERSION")))).map_err(io_err)?;
+        d.write_tag(Tag::Software, &*ascii_even(concat!("Mimizan Lab ", env!("CARGO_PKG_VERSION"))))
+            .map_err(io_err)?;
         if let Some((date, _, _)) = &clock {
             d.write_tag(Tag::DateTime, &*ascii_even(date)).map_err(io_err)?;
         }
@@ -276,7 +294,8 @@ pub fn write_cfa_dng(path: String, input: RawInput, illuminant: u16, captured_at
         d.write_tag(Tag::Unknown(CFA_LAYOUT), 1u16).map_err(io_err)?;
         let black = black_tile(&input)?;
         d.write_tag(Tag::Unknown(BLACK_REPEAT), Shorts(vec![2, 2])).map_err(io_err)?;
-        d.write_tag(Tag::Unknown(BLACK_LEVEL), Rationals(black.iter().copied().map(rational).collect())).map_err(io_err)?;
+        d.write_tag(Tag::Unknown(BLACK_LEVEL), Rationals(black.iter().copied().map(rational).collect()))
+            .map_err(io_err)?;
         d.write_tag(Tag::Unknown(WHITE_LEVEL), white_tag(input.white_level)?).map_err(io_err)?;
         if let Some(c) = &input.crop {
             let (x, y, w, h) = (c.x, c.y, c.width, c.height);
@@ -286,13 +305,15 @@ pub fn write_cfa_dng(path: String, input: RawInput, illuminant: u16, captured_at
             let m = as_shot_from_gains(g)?;
             // The neutral is the raw value of a white patch: inverse multipliers, G = 1.
             let n = [1.0 / m[0], 1.0 / m[1], 1.0 / m[2]];
-            d.write_tag(Tag::Unknown(AS_SHOT_NEUTRAL), Rationals(n.into_iter().map(rational).collect())).map_err(io_err)?;
+            d.write_tag(Tag::Unknown(AS_SHOT_NEUTRAL), Rationals(n.into_iter().map(rational).collect()))
+                .map_err(io_err)?;
         }
         if let Some(m) = &input.xyz_to_cam {
             if m.len() != 9 {
                 return Err(MimizanError::Invalid { msg: "xyz_to_cam needs 9 values".into() });
             }
-            d.write_tag(Tag::Unknown(COLOR_MATRIX_1), SRationals(m.iter().copied().map(srational).collect())).map_err(io_err)?;
+            d.write_tag(Tag::Unknown(COLOR_MATRIX_1), SRationals(m.iter().copied().map(srational).collect()))
+                .map_err(io_err)?;
             if illuminant != 0 {
                 d.write_tag(Tag::Unknown(CALIBRATION_ILLUMINANT_1), illuminant).map_err(io_err)?;
             }
@@ -304,14 +325,20 @@ pub fn write_cfa_dng(path: String, input: RawInput, illuminant: u16, captured_at
 }
 
 fn orientation_tag(o: u32) -> u16 {
-    if (1..=8).contains(&o) { o as u16 } else { 1 }
+    if (1..=8).contains(&o) {
+        o as u16
+    } else {
+        1
+    }
 }
 
 fn black_tile(input: &RawInput) -> Result<[f64; 4]> {
     match input.black_tile.as_slice() {
         [b] => Ok([*b; 4]),
         [a, b, c, d] => Ok([*a, *b, *c, *d]),
-        other => Err(MimizanError::Invalid { msg: format!("black_tile needs 1 or 4 values, got {}", other.len()) }),
+        other => {
+            Err(MimizanError::Invalid { msg: format!("black_tile needs 1 or 4 values, got {}", other.len()) })
+        }
     }
 }
 
@@ -349,7 +376,9 @@ pub fn read_cfa_dng(path: String) -> Result<RawInput> {
     let black_tile = match black.as_slice() {
         [b] => vec![*b; 4],
         [a, b, c, d] => vec![*a, *b, *c, *d],
-        other => return Err(MimizanError::Unsupported { msg: format!("black level has {} values", other.len()) }),
+        other => {
+            return Err(MimizanError::Unsupported { msg: format!("black level has {} values", other.len()) })
+        }
     };
     let white_level = *rationals_or_longs(&ifd, WHITE_LEVEL)?
         .first()
@@ -365,7 +394,8 @@ pub fn read_cfa_dng(path: String) -> Result<RawInput> {
             Some(vec![n[1] / n[0], 1.0, n[1] / n[2]])
         }
     });
-    let xyz_to_cam = signed_rationals(&ifd, COLOR_MATRIX_1).ok().filter(|m| m.len() >= 9).map(|m| m[..9].to_vec());
+    let xyz_to_cam =
+        signed_rationals(&ifd, COLOR_MATRIX_1).ok().filter(|m| m.len() >= 9).map(|m| m[..9].to_vec());
     let exposure = exif_of(&mut file, &ifd)?;
     let px = strips(&mut file, &ifd, width, height)?;
     let mut data = Vec::with_capacity(px.len() * 2);
@@ -419,7 +449,9 @@ fn read_ifd(f: &mut File, offset: u64) -> Result<HashMap<u16, (u16, Vec<u8>)>> {
             5 | 10 | 12 => 8,
             other => return Err(MimizanError::Unsupported { msg: format!("TIFF type {other}") }),
         };
-        let size = unit.checked_mul(count).ok_or_else(|| MimizanError::Invalid { msg: "tag size overflows".into() })?;
+        let size = unit
+            .checked_mul(count)
+            .ok_or_else(|| MimizanError::Invalid { msg: "tag size overflows".into() })?;
         let data = if size <= 4 {
             slot[..size].to_vec()
         } else {
@@ -448,13 +480,13 @@ fn read_u32(f: &mut File) -> Result<u32> {
     Ok(u32::from_le_bytes(b))
 }
 
-fn entry<'a>(ifd: &'a HashMap<u16, (u16, Vec<u8>)>, tag: u16) -> Result<&'a (u16, Vec<u8>)> {
+fn entry(ifd: &HashMap<u16, (u16, Vec<u8>)>, tag: u16) -> Result<&(u16, Vec<u8>)> {
     ifd.get(&tag).ok_or_else(|| MimizanError::Invalid { msg: format!("missing TIFF tag {tag}") })
 }
 
 fn shorts(ifd: &HashMap<u16, (u16, Vec<u8>)>, tag: u16) -> Result<Vec<u16>> {
     let (_, data) = entry(ifd, tag)?;
-    Ok(data.chunks_exact(2).map(|p| u16::from_le_bytes([p[0], p[1]])).collect())
+    Ok(data.as_chunks::<2>().0.iter().map(|p| u16::from_le_bytes(*p)).collect())
 }
 
 fn short(ifd: &HashMap<u16, (u16, Vec<u8>)>, tag: u16) -> Option<u16> {
@@ -466,38 +498,57 @@ fn longs(ifd: &HashMap<u16, (u16, Vec<u8>)>, tag: u16) -> Result<Vec<u32>> {
     if *typ == 3 {
         return Ok(shorts(ifd, tag)?.into_iter().map(u32::from).collect());
     }
-    Ok(data.chunks_exact(4).map(|p| u32::from_le_bytes([p[0], p[1], p[2], p[3]])).collect())
+    Ok(data.as_chunks::<4>().0.iter().map(|p| u32::from_le_bytes(*p)).collect())
 }
 
 fn long(ifd: &HashMap<u16, (u16, Vec<u8>)>, tag: u16) -> Result<u32> {
-    longs(ifd, tag)?.into_iter().next().ok_or_else(|| MimizanError::Invalid { msg: format!("empty tag {tag}") })
+    longs(ifd, tag)?
+        .into_iter()
+        .next()
+        .ok_or_else(|| MimizanError::Invalid { msg: format!("empty tag {tag}") })
 }
 
 fn rationals(ifd: &HashMap<u16, (u16, Vec<u8>)>, tag: u16) -> Result<Vec<f64>> {
     let (_, data) = entry(ifd, tag)?;
     Ok(data
-        .chunks_exact(8)
+        .as_chunks::<8>()
+        .0
+        .iter()
         .map(|p| {
             let n = u32::from_le_bytes([p[0], p[1], p[2], p[3]]) as f64;
             let d = u32::from_le_bytes([p[4], p[5], p[6], p[7]]) as f64;
-            if d == 0.0 { 0.0 } else { n / d }
+            if d == 0.0 {
+                0.0
+            } else {
+                n / d
+            }
         })
         .collect())
 }
 
 fn rationals_or_longs(ifd: &HashMap<u16, (u16, Vec<u8>)>, tag: u16) -> Result<Vec<f64>> {
     let (typ, _) = entry(ifd, tag)?;
-    if *typ == 5 { rationals(ifd, tag) } else { Ok(longs(ifd, tag)?.into_iter().map(|n| n as f64).collect()) }
+    if *typ == 5 {
+        rationals(ifd, tag)
+    } else {
+        Ok(longs(ifd, tag)?.into_iter().map(|n| n as f64).collect())
+    }
 }
 
 fn signed_rationals(ifd: &HashMap<u16, (u16, Vec<u8>)>, tag: u16) -> Result<Vec<f64>> {
     let (_, data) = entry(ifd, tag)?;
     Ok(data
-        .chunks_exact(8)
+        .as_chunks::<8>()
+        .0
+        .iter()
         .map(|p| {
             let n = i32::from_le_bytes([p[0], p[1], p[2], p[3]]) as f64;
             let d = i32::from_le_bytes([p[4], p[5], p[6], p[7]]) as f64;
-            if d == 0.0 { 0.0 } else { n / d }
+            if d == 0.0 {
+                0.0
+            } else {
+                n / d
+            }
         })
         .collect())
 }
@@ -534,7 +585,10 @@ fn exif_of(f: &mut File, ifd: &HashMap<u16, (u16, Vec<u8>)>) -> Result<ExposureI
     let Ok(off) = long(ifd, EXIF_IFD) else { return Ok(ExposureInfo::default()) };
     let ex = read_ifd(f, off as u64)?;
     let num = |tag: u16| -> Option<f64> {
-        rationals(&ex, tag).ok().and_then(|v| v.into_iter().next()).or_else(|| longs(&ex, tag).ok().and_then(|v| v.into_iter().next().map(|n| n as f64)))
+        rationals(&ex, tag)
+            .ok()
+            .and_then(|v| v.into_iter().next())
+            .or_else(|| longs(&ex, tag).ok().and_then(|v| v.into_iter().next().map(|n| n as f64)))
     };
     Ok(ExposureInfo {
         iso: num(ISO).map(|v| v.round() as u32),
@@ -561,9 +615,11 @@ fn strips(f: &mut File, ifd: &HashMap<u16, (u16, Vec<u8>)>, width: u32, height: 
         f.read_exact(&mut buf).map_err(|e| MimizanError::Io { msg: e.to_string() })?;
         bytes.extend(buf);
     }
-    let px: Vec<u16> = bytes.chunks_exact(2).map(|p| u16::from_le_bytes([p[0], p[1]])).collect();
+    let px: Vec<u16> = bytes.as_chunks::<2>().0.iter().map(|p| u16::from_le_bytes(*p)).collect();
     if px.len() != width as usize * height as usize {
-        return Err(MimizanError::Invalid { msg: format!("samples {} do not match {width}x{height}", px.len()) });
+        return Err(MimizanError::Invalid {
+            msg: format!("samples {} do not match {width}x{height}", px.len()),
+        });
     }
     Ok(px)
 }

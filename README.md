@@ -22,7 +22,7 @@ and the picture answers. No curves, no masks, no sliders with numbers.
 When it's done, it's done.
 
 **The same print, read two ways.** A new frame is made by frequency
-separation, with the bands measured for a pixel-sharp picture. The
+separation, with the compromise bands. The
 sensor is read as luminance and colour, the way analogue television
 read its signal
 ([Alleysson, Süsstrunk and Hérault 2005](https://doi.org/10.1109/TIP.2004.841200),
@@ -67,7 +67,7 @@ because that is the form AVFoundation hands over.
 A short handbook for the phone and the desktop window:
 [docs/HANDBOOK.md](https://github.com/Draganito/mimizan/blob/main/docs/HANDBOOK.md).
 The phone prints on the same paper as the desktop. A frame starts with
-the separation, the bands measured for a pixel-sharp picture. AMaZE is
+the separation, the compromise bands. AMaZE is
 there when that reading is wanted.
 
 ## Which phones

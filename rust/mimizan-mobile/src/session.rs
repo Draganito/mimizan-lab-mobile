@@ -155,13 +155,13 @@ pub fn frame_info_impl(path: &str) -> Result<FrameInfo> {
     })
 }
 
-/// The separation this development runs. Dubois is only the bands measured
-/// for a pixel-sharp picture. Adaptive and Off keep their own parameters;
-/// the phone does not offer them.
+/// The separation this development runs. Dubois is only the compromise
+/// bands. Adaptive and Off keep their own parameters; the phone does not
+/// offer them.
 fn separate_for(mode: SeparationMode) -> SeparateParams {
     let mut p = SeparateParams { mask: mode.mask_mode(), ..SeparateParams::default() };
     if mode == SeparationMode::Dubois {
-        p.dubois = DuboisParams::pixel_sharp();
+        p.dubois = DuboisParams::compromise();
     }
     p
 }
@@ -1055,10 +1055,11 @@ mod tests {
     use mimizan_core::separate::MaskMode;
 
     #[test]
-    fn only_dubois_takes_the_pixel_sharp_bands() {
+    fn only_dubois_takes_the_compromise_bands() {
         let dubois = separate_for(SeparationMode::Dubois);
         assert_eq!(dubois.mask, MaskMode::Dubois);
-        assert_eq!(dubois.dubois, DuboisParams::pixel_sharp());
+        assert_eq!(dubois.dubois, DuboisParams::compromise());
+        assert_ne!(dubois.dubois, DuboisParams::pixel_sharp());
         assert_ne!(dubois.dubois, DuboisParams::default());
         for mode in [SeparationMode::Adaptive, SeparationMode::Off] {
             let p = separate_for(mode);

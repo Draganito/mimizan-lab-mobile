@@ -187,12 +187,11 @@ impl SeparationMode {
 }
 
 /// How a Bayer mosaic becomes the picture. The phone stands on the
-/// separation, with the bands measured for a pixel-sharp picture. AMaZE
-/// builds the three colours first; the mix, the plate and the paper are
-/// the same ones either way.
+/// separation, with the compromise bands. AMaZE builds the three colours
+/// first; the mix, the plate and the paper are the same ones either way.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
 pub enum Demosaic {
-    /// Frequency separation, the pixel-sharp bands. The phone's default.
+    /// Frequency separation, the compromise bands. The phone's default.
     Separation,
     /// AMaZE, then the three channels stand in for the separation.
     Amaze,
