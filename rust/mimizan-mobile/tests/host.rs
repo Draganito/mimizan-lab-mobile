@@ -634,10 +634,10 @@ fn invalid_input_is_an_error_not_a_panic() {
     assert!((n.b - 0.5).abs() < 1e-12);
 }
 
-/// The phone's separation is the compromise bands, sample for sample with
+/// The phone's separation is the default bands, sample for sample with
 /// the same call on the core, and not the pixel-sharp bands.
 #[test]
-fn the_separation_is_the_compromise_bands() {
+fn the_separation_is_the_default_bands() {
     use mimizan_core::dubois::DuboisParams;
     use mimizan_core::pipeline::{negative_from_frame, NegativeParams};
 
@@ -646,11 +646,9 @@ fn the_separation_is_the_compromise_bands() {
     let dev = develop(input, DevelopParams { preview_long_edge: 0, ..DevelopParams::default() }).unwrap();
     let mobile = dev.mix_plane();
 
-    let mut compromise = NegativeParams::default();
-    compromise.separate.dubois = DuboisParams::compromise();
-    let measured = negative_from_frame(&frame, &compromise, 0).unwrap();
+    let measured = negative_from_frame(&frame, &NegativeParams::default(), 0).unwrap();
     let diff = mobile.data.iter().zip(&measured.plane.data).filter(|(a, b)| *a != *b).count();
-    assert_eq!(diff, 0, "{diff} samples differ from the compromise bands");
+    assert_eq!(diff, 0, "{diff} samples differ from the default bands");
 
     let mut sharp = NegativeParams::default();
     sharp.separate.dubois = DuboisParams::pixel_sharp();
@@ -736,9 +734,8 @@ fn camera2_style_input_matches_desktop_decoder_bit_for_bit() {
     let mobile = dev.mix_plane();
 
     let t = std::time::Instant::now();
-    // The phone's Dubois path is the compromise bands, not the pixel-sharp default.
-    let mut desktop_params = NegativeParams::default();
-    desktop_params.separate.dubois = mimizan_core::dubois::DuboisParams::compromise();
+    // The phone's Dubois path is the default bands, the same as the desktop.
+    let desktop_params = NegativeParams::default();
     let desktop = negative_from_frame(&frame, &desktop_params, 0).unwrap();
     let desktop_ms = t.elapsed().as_millis();
     eprintln!("{}x{}: mobile path {mobile_ms} ms, desktop path {desktop_ms} ms", mobile.width, mobile.height);

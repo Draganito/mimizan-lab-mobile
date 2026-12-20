@@ -159,7 +159,7 @@ class Prefs(context: Context) {
     private val _demosaic = MutableStateFlow(GradeMath.enumOr(sp.getString(KEY_DEMOSAIC, null), Demosaic.SEPARATION))
     /**
      * How a new frame is made, and a frame developed again from the roll.
-     * Separation on a fresh install: the compromise bands. AMaZE can be
+     * Separation on a fresh install: the default bands. AMaZE can be
      * chosen; it is faster, and the paper is the same.
      */
     val demosaic: StateFlow<Demosaic> = _demosaic.asStateFlow()

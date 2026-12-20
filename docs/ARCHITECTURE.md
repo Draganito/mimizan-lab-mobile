@@ -116,7 +116,7 @@ frame:
 
 * `RawMeta.toRawInput(pixels)` -> `develop(input, params)`; `params` are
   `default_develop_params()` with the shot's filter and the camera file
-  text (the separation is Dubois with the compromise bands, and the
+  text (the separation is Dubois with the default bands, and the
   balance the camera's; the phone offers no other bands). Every
   development is at full size; a small print is
   the same development on a smaller sheet.

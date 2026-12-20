@@ -7,7 +7,6 @@ use crate::frame::{as_shot_from_gains, matrix_of, to_raw_frame};
 use crate::types::*;
 use mimizan_core::calib::CameraFile;
 use mimizan_core::decode::{RawFrame, SensorKind};
-use mimizan_core::dubois::DuboisParams;
 use mimizan_core::icc::GrayTrc;
 use mimizan_core::mix::{mix, Weights as CoreWeights};
 use mimizan_core::pipeline::{negative_from_frame, plate_base, scene_range, NegativeInfo, NegativeParams};
@@ -155,15 +154,11 @@ pub fn frame_info_impl(path: &str) -> Result<FrameInfo> {
     })
 }
 
-/// The separation this development runs. Dubois is only the compromise
-/// bands. Adaptive and Off keep their own parameters; the phone does not
-/// offer them.
+/// The separation this development runs. Dubois is the default bands,
+/// the same set a Bayer file opens with on the desktop. Adaptive and Off
+/// keep their own parameters; the phone does not offer them.
 fn separate_for(mode: SeparationMode) -> SeparateParams {
-    let mut p = SeparateParams { mask: mode.mask_mode(), ..SeparateParams::default() };
-    if mode == SeparationMode::Dubois {
-        p.dubois = DuboisParams::compromise();
-    }
-    p
+    SeparateParams { mask: mode.mask_mode(), ..SeparateParams::default() }
 }
 
 /// The common part: the negative at full size, the separation kept.
@@ -1055,12 +1050,11 @@ mod tests {
     use mimizan_core::separate::MaskMode;
 
     #[test]
-    fn only_dubois_takes_the_compromise_bands() {
+    fn only_dubois_takes_the_default_bands() {
         let dubois = separate_for(SeparationMode::Dubois);
         assert_eq!(dubois.mask, MaskMode::Dubois);
-        assert_eq!(dubois.dubois, DuboisParams::compromise());
+        assert_eq!(dubois.dubois, DuboisParams::default());
         assert_ne!(dubois.dubois, DuboisParams::pixel_sharp());
-        assert_ne!(dubois.dubois, DuboisParams::default());
         for mode in [SeparationMode::Adaptive, SeparationMode::Off] {
             let p = separate_for(mode);
             assert_eq!(p.mask, mode.mask_mode());

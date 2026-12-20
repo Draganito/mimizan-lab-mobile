@@ -161,7 +161,7 @@ final class Prefs {
     /// sRGB on the phone: Photos shows it as it is.
     private(set) var plateSpace: PlateSpace
     /// How a new frame is made, and a frame developed again from the roll.
-    /// Separation on a fresh install: the compromise bands. AMaZE can be
+    /// Separation on a fresh install: the default bands. AMaZE can be
     /// chosen; it is faster, and the paper is the same.
     private(set) var demosaic: Demosaic
     /// What the shutter does. Developer on a fresh install: the finder is
