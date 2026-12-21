@@ -135,6 +135,12 @@ frame:
   the development itself can fail the frame: the thumbnail, its file,
   Peak's measurement and the JPEG each fail on their own with a log
   line, and a handle that does not reach `Darkroom.current` is closed.
+  The thumbnail is the preview at every n-th pixel
+  (`Developed.thumbnail`), and only those pixels are printed.
+* The frame is ready before its JPEG is written. A `Developed` is read
+  by many at once: the review draws beside a running export. A re-mix
+  waits for the readers, and the passes over the full-size negative
+  (the exports, Peak's measurement) run one after another.
 
 Memory budget per development at 12.5 MP (f64 planes): ingest ~200 MB,
 Dubois separation ~1 GB peak (measured 1016 MB on the host for the same

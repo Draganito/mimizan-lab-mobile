@@ -265,6 +265,129 @@ fn in_srgb_file(v: f64) -> f64 {
     mimizan_core::kodak::srgb_encode(v.clamp(0.0, 1.0).powf(2.2))
 }
 
+/// Every `step`-th pixel of every `step`-th row of a picture of `n`
+/// bytes a pixel, the pick the roll's thumbnail makes.
+fn picked(data: &[u8], w: usize, h: usize, n: usize, step: usize) -> Vec<u8> {
+    let mut out = Vec::new();
+    for y in 0..h / step {
+        for x in 0..w / step {
+            let i = n * (y * step * w + x * step);
+            out.extend_from_slice(&data[i..i + n]);
+        }
+    }
+    out
+}
+
+/// The thumbnail is the preview at the pixels it takes, byte for byte,
+/// grey and in colour, whatever the grade, the lamps and the set, on a
+/// turned frame whose edges the step does not divide.
+#[test]
+fn the_thumbnail_is_the_preview_at_its_pixels() {
+    let (w, h) = (330usize, 250usize);
+    let mut input = synthetic_input(w, h, 6);
+    input.xyz_to_cam = Some(ZF_MATRIX.to_vec());
+    let params = DevelopParams { preview_long_edge: 230, ..DevelopParams::default() };
+    let dev = develop(input, params).unwrap();
+    assert!(dev.thumbnail_rgb(0.0, 0.0, 64).is_err(), "colour needs the plate process");
+    for (soft, hard) in [(0.0, 0.0), (0.75, -0.5)] {
+        let pv = dev.preview(soft, hard).unwrap();
+        let (pw, ph) = (pv.width as usize, pv.height as usize);
+        assert_eq!(pw.max(ph), 230);
+        // 230 into 64 is every fourth pixel; into 256 it is the preview.
+        for (edge, step) in [(64u32, 4usize), (100, 3), (229, 2), (230, 1), (256, 1), (1, 230)] {
+            let t = dev.thumbnail(soft, hard, edge).unwrap();
+            assert_eq!((t.width as usize, t.height as usize), (pw / step, ph / step), "edge {edge}");
+            assert_eq!(t.data, picked(&pv.data, pw, ph, 1, step), "edge {edge}");
+        }
+    }
+    dev.remix(Weights::NATIVE, WeightSpace::Balanced, Filter::Red25).unwrap();
+    let pv = dev.preview(0.0, 0.0).unwrap();
+    let t = dev.thumbnail(0.0, 0.0, 64).unwrap();
+    assert_eq!(t.data, picked(&pv.data, pv.width as usize, pv.height as usize, 1, 4), "a filter on the mix");
+
+    dev.set_lamps(0.5, -0.25).unwrap();
+    for f in [PlateFilters::Camera, PlateFilters::Vivid, PlateFilters::Channels] {
+        for space in [PlateSpace::Srgb, PlateSpace::AdobeRgb] {
+            dev.set_plate(f, space).unwrap();
+            let pv = dev.preview_rgb(0.25, 0.0).unwrap();
+            let (pw, ph) = (pv.width as usize, pv.height as usize);
+            for (edge, step) in [(64u32, 4usize), (256, 1)] {
+                let t = dev.thumbnail_rgb(0.25, 0.0, edge).unwrap();
+                assert_eq!(
+                    (t.width as usize, t.height as usize),
+                    (pw / step, ph / step),
+                    "{f:?} edge {edge}"
+                );
+                assert_eq!(t.data, picked(&pv.data, pw, ph, 3, step), "{f:?} {space:?} edge {edge}");
+            }
+        }
+    }
+}
+
+/// The picture is drawn while a print is written: previews, the
+/// histogram and the 1:1 window asked for beside a running export give
+/// what they give alone, the lamps that already stand are taken at once,
+/// and the prints written beside them are the print written alone.
+#[test]
+fn the_preview_is_drawn_beside_a_print() {
+    let (w, h) = (640usize, 480usize);
+    let mut input = synthetic_input(w, h, 1);
+    input.xyz_to_cam = Some(ZF_MATRIX.to_vec());
+    let params = DevelopParams { preview_long_edge: 320, ..DevelopParams::default() };
+    let dev = develop(input, params).unwrap();
+    dev.set_lamps(0.25, 0.0).unwrap();
+    dev.set_plate(PlateFilters::Camera, PlateSpace::Srgb).unwrap();
+    let dir = tmp_dir("beside");
+    let alone = dir.join("alone.jpg");
+    dev.export_jpeg(alone.display().to_string(), 0.0, 0.0, 0.7, 0.5, false).unwrap();
+    let alone = std::fs::read(alone).unwrap();
+    let preview = dev.preview_rgb(0.0, 0.0).unwrap();
+    let thumb = dev.thumbnail_rgb(0.0, 0.0, 64).unwrap();
+    let hist = dev.histogram_rgb(0.0, 0.0).unwrap();
+    let window = dev.detail_rgb(100, 80, 96, 64, 0.0, 0.0, 0.7, 0.5).unwrap();
+    let peak = dev.measure_peak(0.0, 0.0).unwrap();
+
+    std::thread::scope(|s| {
+        // Two printers and Peak's measurement, each a pass at full size.
+        let printers: Vec<_> = (0..2)
+            .map(|n| {
+                let (dev, dir) = (&dev, &dir);
+                s.spawn(move || {
+                    (0..3)
+                        .map(|i| {
+                            let path = dir.join(format!("beside-{n}-{i}.jpg"));
+                            dev.export_jpeg(path.display().to_string(), 0.0, 0.0, 0.7, 0.5, false).unwrap();
+                            std::fs::read(path).unwrap()
+                        })
+                        .collect::<Vec<_>>()
+                })
+            })
+            .collect();
+        let measured = s.spawn(|| (0..3).map(|_| dev.measure_peak(0.0, 0.0).unwrap()).collect::<Vec<_>>());
+        for _ in 0..6 {
+            dev.set_lamps(0.25, 0.0).unwrap();
+            assert_eq!(dev.preview_rgb(0.0, 0.0).unwrap(), preview);
+            assert_eq!(dev.thumbnail_rgb(0.0, 0.0, 64).unwrap(), thumb);
+            assert_eq!(dev.histogram_rgb(0.0, 0.0).unwrap(), hist);
+            assert_eq!(dev.detail_rgb(100, 80, 96, 64, 0.0, 0.0, 0.7, 0.5).unwrap(), window);
+            assert!(dev.info().plate.is_some());
+        }
+        for printer in printers {
+            for written in printer.join().unwrap() {
+                assert!(written == alone, "a print written beside a preview is not the print written alone");
+            }
+        }
+        for m in measured.join().unwrap() {
+            assert_eq!(m, peak);
+        }
+    });
+
+    // A change waits for the prints and then stands.
+    dev.set_lamps(0.5, 0.0).unwrap();
+    assert_eq!(dev.info().plate.unwrap().lamp_red, 0.5);
+    assert_ne!(dev.preview_rgb(0.0, 0.0).unwrap(), preview);
+}
+
 /// Nikon Z f, D65, rows R, G, B: a matrix with negative off-diagonals.
 const ZF_MATRIX: [f64; 9] = [1.1607, -0.4491, -0.0977, -0.4522, 1.246, 0.2304, -0.0458, 0.1519, 0.7616];
 

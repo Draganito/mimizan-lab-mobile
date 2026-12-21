@@ -397,10 +397,13 @@ class Darkroom private constructor(private val context: Context) {
         }
     }
 
-    /** 256 px box of the preview, grey or, in the plate process, colour. */
+    /**
+     * 256 px box of the preview, grey or, in the plate process, colour.
+     * The core picks the pixels and puts only those through the paper.
+     */
     private fun thumbnail(d: Developed, soft: Double, hard: Double): Bitmap {
         return if (d.info().plate != null) {
-            val g = d.previewRgb(soft, hard)
+            val g = d.thumbnailRgb(soft, hard, THUMB_BOX.toUInt())
             subsampled(g.width.toInt(), g.height.toInt()) { i ->
                 val r = g.data[3 * i].toInt() and 0xFF
                 val gg = g.data[3 * i + 1].toInt() and 0xFF
@@ -408,7 +411,7 @@ class Darkroom private constructor(private val context: Context) {
                 (0xFF shl 24) or (r shl 16) or (gg shl 8) or b
             }
         } else {
-            val g = d.preview(soft, hard)
+            val g = d.thumbnail(soft, hard, THUMB_BOX.toUInt())
             subsampled(g.width.toInt(), g.height.toInt()) { i ->
                 val v = g.data[i].toInt() and 0xFF
                 (0xFF shl 24) or (v shl 16) or (v shl 8) or v
@@ -425,10 +428,10 @@ class Darkroom private constructor(private val context: Context) {
         return subsampled(w, h) { px[it] }
     }
 
-    /** Every `scale`-th pixel of a `sw × sh` picture so the longer edge fits 256 px; [argb] reads pixel index `i`. */
+    /** Every `scale`-th pixel of a `sw × sh` picture so the longer edge fits [THUMB_BOX] px; [argb] reads pixel index `i`. */
     private inline fun subsampled(sw: Int, sh: Int, argb: (Int) -> Int): Bitmap {
         // The preview planes are 2048 px; the thumbnail is a 256 px box.
-        val scale = maxOf(1, (maxOf(sw, sh) + 255) / 256)
+        val scale = maxOf(1, (maxOf(sw, sh) + THUMB_BOX - 1) / THUMB_BOX)
         val w = sw / scale
         val h = sh / scale
         val px = IntArray(w * h)
@@ -524,6 +527,8 @@ class Darkroom private constructor(private val context: Context) {
 
     companion object {
         private const val TAG = "Darkroom"
+        /** The longer edge of the roll's thumbnail, pixels. */
+        private const val THUMB_BOX = 256
         @Volatile private var instance: Darkroom? = null
         fun get(context: Context): Darkroom =
             instance ?: synchronized(this) { instance ?: Darkroom(context.applicationContext).also { instance = it } }

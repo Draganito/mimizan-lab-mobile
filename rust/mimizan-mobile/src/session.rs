@@ -23,7 +23,7 @@ use mimizan_core::tone::{render, Tone, ToneMap};
 use mimizan_core::usm::{kernel_radius, unsharp};
 use rayon::prelude::*;
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::{Mutex, RwLock};
 use std::time::Instant;
 use tracing::info;
 
@@ -85,12 +85,26 @@ struct Inner {
     timing: Timing,
 }
 
-/// One development. Thread-safe; every method takes the lock for its
-/// duration, so a long export blocks a concurrent preview (call from one
-/// worker).
+/// One development. Thread-safe. What only reads it (the preview, the
+/// histograms, the 1:1 window, the thumbnail) takes it shared, so the
+/// picture is drawn while a print is being written. What changes it
+/// (`remix`, `set_plate`, other lamps) waits until nothing reads it, and
+/// a print is of one state from its first row to its last. The passes
+/// over the full-size negative (the exports, Peak's measurement) run one
+/// at a time, so two of them never hold their planes beside each other.
 #[derive(uniffi::Object)]
 pub struct Developed {
-    inner: Mutex<Inner>,
+    inner: RwLock<Inner>,
+    /// Held by a pass over the full-size negative.
+    full_size: Mutex<()>,
+}
+
+impl Developed {
+    /// The turn of a pass over the full-size negative. It guards no data,
+    /// so a turn that ended in a panic is handed on.
+    fn full_size_turn(&self) -> std::sync::MutexGuard<'_, ()> {
+        self.full_size.lock().unwrap_or_else(|p| p.into_inner())
+    }
 }
 
 fn lock_msg<T>(r: std::sync::LockResult<T>) -> Result<T> {
@@ -236,7 +250,8 @@ fn develop_frame(frame: RawFrame, params: DevelopParams, t_all: Instant) -> Resu
     };
 
     Ok(Developed {
-        inner: Mutex::new(Inner {
+        full_size: Mutex::new(()),
+        inner: RwLock::new(Inner {
             sep,
             mask8: neg.mask8,
             orientation: neg.orientation,
@@ -336,6 +351,29 @@ fn preview_planes(sep: &Separation, o: u16, long_edge: usize) -> PreviewPlanes {
         c1: small(&sep.c1),
         c2: small(&sep.c2),
     }
+}
+
+/// Every `step`-th sample of every `step`-th row of `p`, from its first.
+fn every_nth(p: &Plane, step: usize) -> Plane {
+    let (w, h) = (p.width / step, p.height / step);
+    let mut out = Plane::zeros(w, h);
+    for y in 0..h {
+        let src = p.row(y * step);
+        for (x, o) in out.row_mut(y).iter_mut().enumerate() {
+            *o = src[x * step];
+        }
+    }
+    out
+}
+
+/// The preview planes at every `step`-th pixel, where `step` is the
+/// smallest that brings the longer edge within `long_edge`: the pixels a
+/// thumbnail shows. Mixed and put through the paper they are the bytes
+/// the preview has at those pixels, without the rest of it being made.
+fn thumb_planes(pv: &PreviewPlanes, long_edge: u32) -> PreviewPlanes {
+    let edge = (long_edge as usize).max(1);
+    let step = pv.lum.width.max(pv.lum.height).div_ceil(edge).max(1);
+    PreviewPlanes { lum: every_nth(&pv.lum, step), c1: every_nth(&pv.c1, step), c2: every_nth(&pv.c2, step) }
 }
 
 /// `lum + k1*c1 + k2*c2` on any three equally sized planes (the mix formula).
@@ -653,7 +691,7 @@ impl Developed {
     pub fn info(&self) -> DevelopInfo {
         // UniFFI keeps this infallible; a poisoned lock still yields the
         // last state rather than panicking across the FFI.
-        match self.inner.lock() {
+        match self.inner.read() {
             Ok(g) => g.info(),
             Err(p) => p.into_inner().info(),
         }
@@ -664,7 +702,7 @@ impl Developed {
     /// (raw weights are converted with this image's balance), then the
     /// filter is applied. Returns the balanced weights the mix now uses.
     pub fn remix(&self, weights: Weights, space: WeightSpace, filter: Filter) -> Result<Weights> {
-        let mut g = lock_msg(self.inner.lock())?;
+        let mut g = lock_msg(self.inner.write())?;
         let w = weights.core();
         w.validate()?;
         let w = w.to_balanced(space.core(), g.info.wb).filtered(filter.core());
@@ -685,7 +723,7 @@ impl Developed {
     /// filters as resolved for this frame (`Camera` and the looks become
     /// `Channels` without a colour matrix).
     pub fn set_plate(&self, filters: PlateFilters, space: PlateSpace) -> Result<PlateWeights> {
-        let mut g = lock_msg(self.inner.lock())?;
+        let mut g = lock_msg(self.inner.write())?;
         let w = g.resolve_plate(filters, space)?;
         for (name, row) in ["red", "green", "blue"].iter().zip(w.rows) {
             info!(
@@ -705,12 +743,13 @@ impl Developed {
     /// the blue positive, within ±`lamp_limit()`. Green is the reference.
     /// Preview, 1:1 window and every export of the plate follow. The pair
     /// is kept whatever the process stands in, so it may be set before
-    /// `set_plate`; the monochrome negative does not read it.
+    /// `set_plate`; the monochrome negative does not read it. The pair
+    /// that already stands changes nothing and does not wait for a print.
     pub fn set_lamps(&self, red: f64, blue: f64) -> Result<()> {
         let lamps = [check_lamp("red", red)?, check_lamp("blue", blue)?];
-        {
-            let mut g = lock_msg(self.inner.lock())?;
-            g.lamps = lamps;
+        let stands = lock_msg(self.inner.read())?.lamps == lamps;
+        if !stands {
+            lock_msg(self.inner.write())?.lamps = lamps;
         }
         Ok(())
     }
@@ -722,7 +761,7 @@ impl Developed {
     /// luminance of the plate (the monochrome mix); `preview_rgb` is the
     /// colour.
     pub fn preview(&self, soft: f64, hard: f64) -> Result<GrayImage> {
-        let g = lock_msg(self.inner.lock())?;
+        let g = lock_msg(self.inner.read())?;
         let (pv, map) = g.preview_and_paper(soft, hard)?;
         let plane = mix_planes(&pv.lum, &pv.c1, &pv.c2, &g.weights);
         let data = gray8(&plane, &map);
@@ -736,9 +775,35 @@ impl Developed {
     /// `export_tiff16` write it, one in Adobe RGB in the print's values.
     /// Needs the plate process.
     pub fn preview_rgb(&self, soft: f64, hard: f64) -> Result<RgbImage> {
-        let g = lock_msg(self.inner.lock())?;
+        let g = lock_msg(self.inner.read())?;
         let p = g.plate_or_err()?;
         let (pv, map) = g.preview_and_paper(soft, hard)?;
+        let planes = Inner::plate_planes(&pv.lum, &pv.c1, &pv.c2, &p.weights);
+        let data = rgb8(&planes, lamps_rgb(g.lamps), &map, Screen::of_plate(p.space));
+        Ok(RgbImage { width: pv.lum.width as u32, height: pv.lum.height as u32, data })
+    }
+
+    /// The roll's thumbnail of `preview`: every `n`-th pixel of every
+    /// `n`-th row, from the first, where `n` is the smallest step that
+    /// brings the longer edge within `long_edge`. The bytes are those
+    /// `preview` has at these pixels; only these are mixed and put
+    /// through the paper.
+    pub fn thumbnail(&self, soft: f64, hard: f64, long_edge: u32) -> Result<GrayImage> {
+        let g = lock_msg(self.inner.read())?;
+        let (pv, map) = g.preview_and_paper(soft, hard)?;
+        let pv = thumb_planes(pv, long_edge);
+        let plane = mix_planes(&pv.lum, &pv.c1, &pv.c2, &g.weights);
+        let data = gray8(&plane, &map);
+        Ok(GrayImage { width: plane.width as u32, height: plane.height as u32, data })
+    }
+
+    /// The roll's thumbnail of `preview_rgb`, the pixels [`Self::thumbnail`]
+    /// takes. Needs the plate process.
+    pub fn thumbnail_rgb(&self, soft: f64, hard: f64, long_edge: u32) -> Result<RgbImage> {
+        let g = lock_msg(self.inner.read())?;
+        let p = g.plate_or_err()?;
+        let (pv, map) = g.preview_and_paper(soft, hard)?;
+        let pv = thumb_planes(pv, long_edge);
         let planes = Inner::plate_planes(&pv.lum, &pv.c1, &pv.c2, &p.weights);
         let data = rgb8(&planes, lamps_rgb(g.lamps), &map, Screen::of_plate(p.space));
         Ok(RgbImage { width: pv.lum.width as u32, height: pv.lum.height as u32, data })
@@ -750,7 +815,7 @@ impl Developed {
     /// picture of `preview_rgb` is the file's samples. Needs the plate
     /// process; `histogram` stays the luminance's.
     pub fn histogram_rgb(&self, soft: f64, hard: f64) -> Result<Vec<u64>> {
-        let g = lock_msg(self.inner.lock())?;
+        let g = lock_msg(self.inner.read())?;
         let p = g.plate_or_err()?;
         let (pv, map) = g.preview_and_paper(soft, hard)?;
         let planes = Inner::plate_planes(&pv.lum, &pv.c1, &pv.c2, &p.weights);
@@ -783,7 +848,7 @@ impl Developed {
         peak_radius: f64,
         peak_amount: f64,
     ) -> Result<GrayImage> {
-        let g = lock_msg(self.inner.lock())?;
+        let g = lock_msg(self.inner.read())?;
         let win = DetailWindow::new(&g, x, y, width, height, soft, hard, peak_radius, peak_amount)?;
         let (lum, c1, c2) = win.crops(&g);
         let mixed = if g.weights.is_native() { lum } else { mix_planes(&lum, &c1, &c2, &g.weights) };
@@ -808,7 +873,7 @@ impl Developed {
         peak_radius: f64,
         peak_amount: f64,
     ) -> Result<RgbImage> {
-        let g = lock_msg(self.inner.lock())?;
+        let g = lock_msg(self.inner.read())?;
         let p = g.plate_or_err()?;
         let win = DetailWindow::new(&g, x, y, width, height, soft, hard, peak_radius, peak_amount)?;
         let (lum, c1, c2) = win.crops(&g);
@@ -836,7 +901,7 @@ impl Developed {
     /// 256-bin histogram of the current mix after the paper, from the preview
     /// planes (the viewer's picture, not the TIFF's exact clipping counts).
     pub fn histogram(&self, soft: f64, hard: f64) -> Result<Vec<u64>> {
-        let g = lock_msg(self.inner.lock())?;
+        let g = lock_msg(self.inner.read())?;
         let pv = g
             .preview
             .as_ref()
@@ -859,7 +924,8 @@ impl Developed {
     /// for the render, no border, no scaling. The result is already inside
     /// the range `export_jpeg` accepts. Costs one full-resolution print pass.
     pub fn measure_peak(&self, soft: f64, hard: f64) -> Result<PeakMeasured> {
-        let g = lock_msg(self.inner.lock())?;
+        let _turn = self.full_size_turn();
+        let g = lock_msg(self.inner.read())?;
         let t = Instant::now();
         let params = PrintParams { recipe: export_recipe(soft, hard, 0.0, 0.0)?, ..Default::default() };
         let weights = g.weights;
@@ -886,7 +952,7 @@ impl Developed {
     /// frame; the difference between the two is the finder's exposure
     /// error, in stops.
     pub fn mix_median(&self) -> Result<Option<f64>> {
-        let g = lock_msg(self.inner.lock())?;
+        let g = lock_msg(self.inner.read())?;
         let pv = g
             .preview
             .as_ref()
@@ -929,7 +995,8 @@ impl Developed {
         peak_amount: f64,
         binned: bool,
     ) -> Result<ExportInfo> {
-        let g = lock_msg(self.inner.lock())?;
+        let _turn = self.full_size_turn();
+        let g = lock_msg(self.inner.read())?;
         let mut recipe = export_recipe(soft, hard, peak_radius, peak_amount)?;
         if binned {
             // The sheet is half the negative in both directions; `layout`
@@ -960,7 +1027,8 @@ impl Developed {
         peak_radius: f64,
         peak_amount: f64,
     ) -> Result<ExportInfo> {
-        let g = lock_msg(self.inner.lock())?;
+        let _turn = self.full_size_turn();
+        let g = lock_msg(self.inner.read())?;
         let params = PrintParams {
             recipe: export_recipe(soft, hard, peak_radius, peak_amount)?,
             ..Default::default()
@@ -984,7 +1052,8 @@ impl Developed {
     /// highest value, and the description states that value as `range`.
     /// A plane within 1 is written as it always was, with no `range`.
     pub fn export_negative(&self, path: String) -> Result<ExportInfo> {
-        let g = lock_msg(self.inner.lock())?;
+        let _turn = self.full_size_turn();
+        let g = lock_msg(self.inner.read())?;
         let t = Instant::now();
         let p = PathBuf::from(path);
         let plane = match g.plate {
@@ -1019,7 +1088,7 @@ impl Developed {
     /// 16-bit samples of the current full-resolution mix, little-endian,
     /// sensor frame (host tests).
     pub fn negative_u16_le(&self) -> Vec<u8> {
-        let g = match self.inner.lock() {
+        let g = match self.inner.read() {
             Ok(g) => g,
             Err(p) => p.into_inner(),
         };
@@ -1034,7 +1103,7 @@ impl Developed {
 
     /// Full-resolution mix plane (host tests).
     pub fn mix_plane(&self) -> Plane {
-        let g = match self.inner.lock() {
+        let g = match self.inner.read() {
             Ok(g) => g,
             Err(p) => p.into_inner(),
         };

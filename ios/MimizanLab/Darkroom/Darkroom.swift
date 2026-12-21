@@ -245,11 +245,13 @@ final class Darkroom {
         let exporter = exporter
         let finder = shot.finder
         let binned = !entitlements.fullResolution
+        // A second development of the same frame does not add a second JPEG.
+        let wantJpeg = settings.autoJpeg && !hadJpeg
         Task {
             let outcome = await worker.run {
                 Darkroom.develop(
-                    name: name, path: path, params: params, settings: settings, print: print, exporter: exporter,
-                    wantJpeg: settings.autoJpeg && !hadJpeg, binned: binned, matchFinder: finder != nil
+                    name: name, path: path, params: params, settings: settings, print: print,
+                    matchFinder: finder != nil
                 )
             }
             switch outcome {
@@ -260,13 +262,24 @@ final class Darkroom {
                     self.updateShot(name) {
                         $0.status = .ready(result.negative.info)
                         $0.thumbnail = result.thumbnail
-                        if let url = result.jpeg { $0.jpegURL = url }
                         $0.finder = nil
                     }
-                    if let url = result.jpeg {
-                        Task { _ = await exporter.addToPhotos(url) }
-                    }
                     if let finder, let negative = result.negativeMedian { self.recordMatch(name, finder: finder, negativeMedian: negative) }
+                    // The frame is ready and can be opened. Its JPEG is
+                    // written behind it, before the next frame is developed.
+                    if wantJpeg {
+                        let negative = result.negative
+                        let jpeg = await self.worker.run {
+                            Darkroom.automaticJpeg(
+                                negative, name: name, settings: settings, print: print, exporter: exporter, binned: binned
+                            )
+                        }
+                        // A frame deleted meanwhile keeps the file, as before, and is not sent to Photos.
+                        if let url = jpeg, self.shots.contains(where: { $0.name == name }) {
+                            self.updateShot(name) { $0.jpegURL = url }
+                            Task { _ = await exporter.addToPhotos(url) }
+                        }
+                    }
                 } else {
                     // Deleted while it developed: the negative is dropped here
                     // (the handle frees the core's memory when its last reference
@@ -286,7 +299,6 @@ final class Darkroom {
     private struct DevelopResult {
         var negative: Negative
         var thumbnail: CGImage?
-        var jpeg: URL?
         /// The median of the negative's linear mix, when the finder's is to be matched.
         var negativeMedian: Double?
     }
@@ -309,15 +321,12 @@ final class Darkroom {
         Task { await intake.run { FinderMatchLog.append(record) } }
     }
 
-    /// Off the main actor: the development, the plate if asked, Peak's
-    /// measurement, the thumbnail and the automatic JPEG (`binned` without
-    /// the full-resolution purchase); the negative's median when the
-    /// finder's is waiting for it. `print` is the frame's grade, Peak and
-    /// lamps; a Custom Peak keeps its own pair, Auto takes the measurement
-    /// made here.
+    /// Off the main actor: the development, the plate if asked, the
+    /// thumbnail and Peak's measurement; the negative's median when the
+    /// finder's is waiting for it. `print` is the frame's grade and lamps.
     nonisolated private static func develop(
         name: String, path: String, params: DevelopParams, settings: DevelopSettings, print: Print,
-        exporter: Exporter, wantJpeg: Bool, binned: Bool, matchFinder: Bool
+        matchFinder: Bool
     ) -> Result<DevelopResult, Error> {
         do {
             let t0 = Date()
@@ -341,11 +350,13 @@ final class Darkroom {
             let info = developed.info()
             log.info("developed \(name) in \(Int(Date().timeIntervalSince(t0) * 1000)) ms: total \(info.timing.totalMs) ms")
             let grade = print.grade
+            // The core picks the thumbnail's pixels from the preview and
+            // puts only those through the paper.
             let thumb: CGImage?
             if info.plate != nil {
-                thumb = Images.thumbnail(try developed.previewRgb(soft: grade.soft, hard: grade.hard))
+                thumb = Images.thumbnail(try developed.thumbnailRgb(soft: grade.soft, hard: grade.hard, longEdge: 256))
             } else {
-                thumb = Images.thumbnail(try developed.preview(soft: grade.soft, hard: grade.hard))
+                thumb = Images.thumbnail(try developed.thumbnail(soft: grade.soft, hard: grade.hard, longEdge: 256))
             }
             // Peak's radius and amount for this negative, as the desktop
             // measures them on opening a picture. Measured even with the
@@ -360,18 +371,32 @@ final class Darkroom {
                 peak = nil
             }
             let negative = Negative(name: name, developed: developed, info: info, settings: settings, peak: peak)
-            var jpeg: URL?
-            if wantJpeg {
-                let peakPair = print.peak.applied(peak)
-                jpeg = try exportJpeg(
-                    developed, name: name, suffix: suffix(for: settings, info: info), soft: grade.soft, hard: grade.hard,
-                    peakRadius: peakPair.radius, peakAmount: peakPair.amount, binned: binned, exporter: exporter
-                )
-            }
-            return .success(DevelopResult(negative: negative, thumbnail: thumb, jpeg: jpeg, negativeMedian: negativeMedian))
+            return .success(DevelopResult(negative: negative, thumbnail: thumb, negativeMedian: negativeMedian))
         } catch {
             log.error("develop \(name): \(error.localizedDescription)")
             return .failure(error)
+        }
+    }
+
+    /// Off the main actor: the automatic JPEG of a frame that is
+    /// developed (`binned` without the full-resolution purchase). A
+    /// Custom Peak keeps its own pair, Auto takes the measurement made
+    /// with the development. Nil, and a line in the log, when the file
+    /// could not be written: the development stays ready.
+    nonisolated private static func automaticJpeg(
+        _ negative: Negative, name: String, settings: DevelopSettings, print: Print, exporter: Exporter, binned: Bool
+    ) -> URL? {
+        let grade = print.grade
+        let peakPair = print.peak.applied(negative.peak)
+        do {
+            return try exportJpeg(
+                negative.developed, name: name, suffix: suffix(for: settings, info: negative.info), soft: grade.soft,
+                hard: grade.hard, peakRadius: peakPair.radius, peakAmount: peakPair.amount, binned: binned,
+                exporter: exporter
+            )
+        } catch {
+            log.error("automatic JPEG \(name): \(error.localizedDescription)")
+            return nil
         }
     }
 
