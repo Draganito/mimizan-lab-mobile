@@ -1,0 +1,1 @@
+Color has five looks beside the three sets of taking filters: Standard, Vivid, Documentary, Album and Bleach, in a second row under Camera, Wratten and Channels. A look stands on the camera's colour matrix. The core is 0.99.29.

@@ -49,6 +49,11 @@ enum Format {
         case .camera: return "Camera"
         case .wratten: return "Wratten"
         case .channels: return "Channels"
+        case .standard: return "Standard"
+        case .vivid: return "Vivid"
+        case .documentary: return "Documentary"
+        case .album: return "Album"
+        case .bleach: return "Bleach"
         }
     }
 

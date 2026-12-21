@@ -160,9 +160,12 @@ separation:
   the process and the plate's filters; `withStandingProcess` puts it
   into the next frame's `DevelopSettings`, the finder's tone follows
   it, and the developer's `setFilter` writes the frame's choice back to
-  it. `FilterStrip` (Compose and SwiftUI) shows the seven glasses or
-  the three plate filters in equal fields over the paper strip, the
-  chosen one in the glass's colour, tap or drag. Both apps show
+  it. `FilterStrip` (Compose and SwiftUI) shows the seven glasses over
+  the paper strip, or in Color two rows with one choice between them,
+  the three sets of taking filters and the five looks; the fields are
+  equal while the widest word fits one, else as wide as their words
+  (`FilterFields`), the chosen one in the glass's colour, tap or drag.
+  Both apps show
   them as one strip (`PaperStrip`, Compose and SwiftUI alike), drawn
   from `paper_lut` for the pair over the scene, from five stops under
   the grey card to the clip (`GradeMath.stripLinearAt` on Android,
@@ -251,7 +254,10 @@ is, as on the desktop, a re-mix and not a re-development:
   `set_plate(filters, space)` resolves the three weight triples for this
   frame (`Camera`: the frame's `SENSOR_COLOR_TRANSFORM` for D65 towards the
   primaries; `Wratten`: 25/58/47 in front of the camera file's response or
-  the native one; `Channels`) and keeps the monochrome mix stored;
+  the native one; `Channels`; or one of the five looks, `Standard`,
+  `Vivid`, `Documentary`, `Album`, `Bleach`: the core's fixed table in
+  front of the `Camera` set, and like it the channels where the frame
+  has no matrix) and keeps the monochrome mix stored;
   `remix(...)` is the way back. The choice is a standing setting
   (`Prefs`), so the next shot opens in the same process and a
   development done in review carries over.
@@ -312,8 +318,10 @@ is, as on the desktop, a re-mix and not a re-development:
   as `range`; a plane within 1 is written as it always was, without
   the field. The `NegativeInfo` kept in memory carries no range: it
   describes the development, and the range is the written plane's.
-* Files are named `_plate`, `_plate_wratten`, `_plate_channels`, so the
-  negative and the plate of one frame sit side by side in the gallery.
+* Files are named `_plate`, `_plate_wratten`, `_plate_channels`, and
+  after the look `_plate_standard`, `_plate_vivid`, `_plate_documentary`,
+  `_plate_album`, `_plate_bleach`, so the negative and the plates of one
+  frame sit side by side in the gallery.
 
 `PlateSpace` defaults to sRGB on the phone (the gallery and sharing take
 the file as it is); Adobe RGB is under *Color space* in Settings, a

@@ -546,6 +546,11 @@ class Darkroom private constructor(private val context: Context) {
             PlateFilters.CAMERA -> "_plate"
             PlateFilters.WRATTEN -> "_plate_wratten"
             PlateFilters.CHANNELS -> "_plate_channels"
+            PlateFilters.STANDARD -> "_plate_standard"
+            PlateFilters.VIVID -> "_plate_vivid"
+            PlateFilters.DOCUMENTARY -> "_plate_documentary"
+            PlateFilters.ALBUM -> "_plate_album"
+            PlateFilters.BLEACH -> "_plate_bleach"
         }
 
         /** The file-name suffix of a development as it stands: the plate it is in, else its filter. */

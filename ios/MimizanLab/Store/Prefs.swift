@@ -478,6 +478,11 @@ extension PlateFilters {
         case .camera: return "CAMERA"
         case .wratten: return "WRATTEN"
         case .channels: return "CHANNELS"
+        case .standard: return "STANDARD"
+        case .vivid: return "VIVID"
+        case .documentary: return "DOCUMENTARY"
+        case .album: return "ALBUM"
+        case .bleach: return "BLEACH"
         }
     }
 
@@ -486,11 +491,23 @@ extension PlateFilters {
         case "CAMERA": return .camera
         case "WRATTEN": return .wratten
         case "CHANNELS": return .channels
+        case "STANDARD": return .standard
+        case "VIVID": return .vivid
+        case "DOCUMENTARY": return .documentary
+        case "ALBUM": return .album
+        case "BLEACH": return .bleach
         default: return nil
         }
     }
 
-    static let all: [PlateFilters] = [.camera, .wratten, .channels]
+    /// The three sets of taking filters, the upper row in Color.
+    static let sets: [PlateFilters] = [.camera, .wratten, .channels]
+    /// The five looks, the row under them.
+    static let looks: [PlateFilters] = [.standard, .vivid, .documentary, .album, .bleach]
+
+    /// Camera and the looks are built on the camera's colour matrix;
+    /// without one the core gives the channels instead.
+    var needsMatrix: Bool { self != .wratten && self != .channels }
 }
 
 extension PlateSpace {

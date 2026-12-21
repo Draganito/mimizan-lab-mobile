@@ -17,6 +17,7 @@ import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -47,6 +48,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import ch.bojovic.mimizanlab.engine.Demosaic
 import ch.bojovic.mimizanlab.engine.Filter
@@ -63,65 +65,85 @@ import ch.bojovic.mimizanlab.store.ShotMode
 // grade slider and the zone strip, the shutter, the histogram.
 
 /**
- * The taking filters as one row over the paper strip, the width shared
- * in equal fields, one type size whichever process stands: in Mono the
- * seven glasses (Pan and the six Wratten numbers), in Color the three
- * ways to the plate. The chosen one is written in its own colour — the
+ * The taking filters as a row over the paper strip, one type size
+ * whichever process stands: in Mono the seven glasses (Pan and the six
+ * Wratten numbers), in Color the ways to the plate. The width is shared
+ * in equal fields while the widest word has its room in one; else every
+ * field is as wide as its word, the room left over shared out evenly
+ * (`FilterFields`). The chosen one is written in its own colour — the
  * glass in front of the lens, read without reading — with a line under
  * it that slides over on a change; the others grey. A tap chooses, a
  * finger drawn along the row scrubs through them with the picture
  * following. A field that cannot be used as it stands (Camera without
  * the lens's matrix yet) is dimmed, and still answers: the fallback
- * shows what it is. Twin of the iOS `FilterStrip`.
+ * shows what it is. `selected` is null where the choice stands in
+ * another row: then no word is lit and there is no line. Twin of the
+ * iOS `FilterStrip`.
  */
 @Composable
-fun FilterStrip(labels: List<String>, inks: List<Color>, selected: Int, dimmed: Set<Int> = emptySet(), onSelect: (Int) -> Unit) {
+fun FilterStrip(labels: List<String>, inks: List<Color>, selected: Int?, dimmed: Set<Int> = emptySet(), onSelect: (Int) -> Unit) {
     val n = labels.size.coerceAtLeast(1)
     val latest = rememberUpdatedState(selected)
-    val slide by animateFloatAsState(selected.toFloat(), label = "filter")
-    BoxWithConstraints(
-        Modifier
-            .fillMaxWidth()
-            .height(26.dp)
-            .pointerInput(n) {
-                detectHorizontalDragGestures { change, _ ->
-                    change.consume()
-                    val i = (change.position.x / (size.width / n)).toInt().coerceIn(0, n - 1)
-                    if (i != latest.value) onSelect(i)
-                }
-            },
-    ) {
-        val w = maxWidth / n
-        Row(Modifier.fillMaxWidth().height(26.dp)) {
+    val style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold)
+    val measurer = rememberTextMeasurer()
+    val words = remember(labels, style) { labels.map { measurer.measure(it, style, maxLines = 1).size.width.toFloat() } }
+    // The line stays under the field it last stood under while the
+    // choice is in another row, so it does not run in from the left
+    // when the choice comes back.
+    var last by remember { mutableStateOf(selected ?: 0) }
+    if (selected != null) last = selected
+    val slide by animateFloatAsState(last.toFloat(), label = "filter")
+    BoxWithConstraints(Modifier.fillMaxWidth().height(26.dp)) {
+        val density = LocalDensity.current
+        val pad = with(density) { FilterFieldPad.toPx() }
+        val edges = remember(words, constraints.maxWidth, pad) { FilterFields.edges(constraints.maxWidth.toFloat(), words, pad) }
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .height(26.dp)
+                .pointerInput(edges) {
+                    detectHorizontalDragGestures { change, _ ->
+                        change.consume()
+                        val i = FilterFields.index(edges, change.position.x)
+                        if (i != latest.value) onSelect(i)
+                    }
+                },
+        ) {
             for (i in 0 until n) {
                 val interaction = remember(i) { MutableInteractionSource() }
                 Box(
                     Modifier
-                        .width(w)
+                        .width(with(density) { (edges[i + 1] - edges[i]).toDp() })
                         .height(26.dp)
                         .clickable(indication = null, interactionSource = interaction) { onSelect(i) },
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
                         labels[i],
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.SemiBold,
+                        style = style,
                         maxLines = 1,
+                        softWrap = false,
                         color = if (i == selected) inks[i] else Color.Gray.copy(alpha = if (i in dimmed) 0.4f else 0.8f),
                     )
                 }
             }
         }
-        Box(
-            Modifier
-                .align(Alignment.BottomStart)
-                .offset(x = w * slide + w * 0.2f)
-                .width(w * 0.6f)
-                .height(2.dp)
-                .background(inks[selected.coerceIn(0, inks.size - 1)]),
-        )
+        if (selected != null) {
+            val (left, width) = FilterFields.span(edges, slide)
+            Box(
+                Modifier
+                    .align(Alignment.BottomStart)
+                    .offset(x = with(density) { (left + width * 0.2f).toDp() })
+                    .width(with(density) { (width * 0.6f).toDp() })
+                    .height(2.dp)
+                    .background(inks[selected.coerceIn(0, inks.size - 1)]),
+            )
+        }
     }
 }
+
+/** The room a word has round it in a field of the filter row, both sides together. */
+val FilterFieldPad = 8.dp
 
 /**
  * The room between the filter row and the paper strip under it. Both
@@ -130,6 +152,13 @@ fun FilterStrip(labels: List<String>, inks: List<Color>, selected: Int, dimmed: 
  * high, scrubbed through the filters. Twin of the iOS `FilterStrip.gap`.
  */
 val FilterStripGap = 20.dp
+
+/**
+ * The room between the two rows of the plate: they are one choice, so
+ * they stand close, with enough between them that a tap meets its row.
+ * Twin of the iOS `FilterStrip.rowGap`.
+ */
+val FilterRowGap = 6.dp
 
 @Composable
 fun MonoFilterStrip(selected: Filter, onSelect: (Filter) -> Unit) {
@@ -141,15 +170,24 @@ fun MonoFilterStrip(selected: Filter, onSelect: (Filter) -> Unit) {
     )
 }
 
+/**
+ * The ways to the plate as two rows, one choice between them: over, the
+ * three sets of taking filters; under, the five looks. A look stands on
+ * the camera's matrix as Camera does, so without one all six are dimmed
+ * and give the channels.
+ */
 @Composable
 fun PlateFilterStrip(selected: PlateFilters, hasMatrix: Boolean, onSelect: (PlateFilters) -> Unit) {
-    val all = PlateFilters.entries
-    FilterStrip(
-        labels = all.map(Format::plateFilters), inks = all.map { Color.White },
-        selected = all.indexOf(selected).coerceAtLeast(0),
-        dimmed = if (hasMatrix) emptySet() else setOf(all.indexOf(PlateFilters.CAMERA)),
-        onSelect = { onSelect(all[it]) },
-    )
+    Column(verticalArrangement = Arrangement.spacedBy(FilterRowGap)) {
+        for (row in listOf(PlateSets.filters, PlateSets.looks)) {
+            FilterStrip(
+                labels = row.map(Format::plateFilters), inks = row.map { Color.White },
+                selected = row.indexOf(selected).takeIf { it >= 0 },
+                dimmed = if (hasMatrix) emptySet() else row.indices.filter { PlateSets.needsMatrix(row[it]) }.toSet(),
+                onSelect = { onSelect(row[it]) },
+            )
+        }
+    }
 }
 
 /** The glass's own colour, as it looks held up to the light. */

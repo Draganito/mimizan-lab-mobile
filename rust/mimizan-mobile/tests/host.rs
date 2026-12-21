@@ -6,6 +6,25 @@
 use mimizan_mobile::*;
 use std::path::PathBuf;
 
+/// The five looks, and with the three sets of taking filters all eight.
+const LOOKS: [PlateFilters; 5] = [
+    PlateFilters::Standard,
+    PlateFilters::Vivid,
+    PlateFilters::Documentary,
+    PlateFilters::Album,
+    PlateFilters::Bleach,
+];
+const ALL_SETS: [PlateFilters; 8] = [
+    PlateFilters::Camera,
+    PlateFilters::Wratten,
+    PlateFilters::Channels,
+    PlateFilters::Standard,
+    PlateFilters::Vivid,
+    PlateFilters::Documentary,
+    PlateFilters::Album,
+    PlateFilters::Bleach,
+];
+
 fn tmp_dir(name: &str) -> PathBuf {
     let d = std::env::temp_dir().join(format!("mimizan-mobile-test-{name}-{}", std::process::id()));
     std::fs::create_dir_all(&d).unwrap();
@@ -283,8 +302,9 @@ fn plate_is_a_remix_grey_stays_grey_and_the_lamps_move_one_channel() {
     assert!(dev.info().json.contains("\"plate\""));
 
     // Grey in, grey out on all three positives, whatever the set.
-    for f in [PlateFilters::Camera, PlateFilters::Wratten, PlateFilters::Channels] {
-        dev.set_plate(f, PlateSpace::Srgb).unwrap();
+    for f in ALL_SETS {
+        let set = dev.set_plate(f, PlateSpace::Srgb).unwrap();
+        assert_eq!(set.filters, f, "the frame has a matrix: the set stands as chosen");
         let rgb = dev.preview_rgb(0.0, 0.0).unwrap();
         assert_eq!((rgb.width, rgb.height), (80, 60));
         assert_eq!(rgb.data.len(), 80 * 60 * 3);
@@ -382,6 +402,54 @@ fn plate_is_a_remix_grey_stays_grey_and_the_lamps_move_one_channel() {
     assert!(dev.preview_rgb(0.0, 0.0).is_err());
     let grey = dev.export_negative(dir.join("neg.tif").display().to_string());
     assert!(grey.is_err(), "the directory is gone");
+}
+
+/// A look is the camera set with its own table in front: rows that sum to
+/// one, other numbers than the camera set's and than every other look's,
+/// and the viewfinder's numbers are the still's.
+#[test]
+fn a_look_is_its_own_set_on_the_cameras_matrix() {
+    let mut input = flat_input(64, 48, 0.3);
+    input.xyz_to_cam = Some(ZF_MATRIX.to_vec());
+    let gains = input.wb_gains.clone();
+    let params = DevelopParams { preview_long_edge: 0, ..DevelopParams::default() };
+    let dev = develop(input, params.clone()).unwrap();
+    let mut seen = vec![dev.set_plate(PlateFilters::Camera, PlateSpace::Srgb).unwrap()];
+    for f in LOOKS {
+        let pw = dev.set_plate(f, PlateSpace::Srgb).unwrap();
+        assert_eq!(pw.filters, f);
+        for row in [pw.red, pw.green, pw.blue] {
+            assert!((row.r + row.g + row.b - 1.0).abs() < 1e-9, "{f:?}: {row:?}");
+        }
+        let vf = plate_weights(params.clone(), gains.clone(), Some(ZF_MATRIX.to_vec()), f, PlateSpace::Srgb)
+            .unwrap();
+        assert_eq!(vf, pw, "{f:?}");
+        for other in &seen {
+            let apart =
+                [(pw.red, other.red), (pw.green, other.green), (pw.blue, other.blue)].iter().any(|(a, b)| {
+                    (a.r - b.r).abs() > 0.01 || (a.g - b.g).abs() > 0.01 || (a.b - b.b).abs() > 0.01
+                });
+            assert!(apart, "{f:?} mixes as {:?} does", other.filters);
+        }
+        assert_eq!(dev.info().plate.expect("plate state").weights, pw);
+        seen.push(pw);
+    }
+}
+
+/// Without a matrix a look has nothing to stand on: the channels, and the
+/// answer says so.
+#[test]
+fn a_look_without_a_matrix_is_the_channels() {
+    let dev =
+        develop(flat_input(64, 48, 0.4), DevelopParams { preview_long_edge: 0, ..DevelopParams::default() })
+            .unwrap();
+    for f in LOOKS {
+        let pw = dev.set_plate(f, PlateSpace::Srgb).unwrap();
+        assert_eq!(pw.filters, PlateFilters::Channels, "{f:?}");
+        assert_eq!(pw.red, Weights { r: 1.0, g: 0.0, b: 0.0 }, "{f:?}");
+        let vf = plate_weights(DevelopParams::default(), None, None, f, PlateSpace::Srgb).unwrap();
+        assert_eq!(vf, pw, "{f:?}");
+    }
 }
 
 #[test]

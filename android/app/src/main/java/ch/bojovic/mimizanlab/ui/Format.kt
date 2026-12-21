@@ -45,6 +45,11 @@ object Format {
         PlateFilters.CAMERA -> "Camera"
         PlateFilters.WRATTEN -> "Wratten"
         PlateFilters.CHANNELS -> "Channels"
+        PlateFilters.STANDARD -> "Standard"
+        PlateFilters.VIVID -> "Vivid"
+        PlateFilters.DOCUMENTARY -> "Documentary"
+        PlateFilters.ALBUM -> "Album"
+        PlateFilters.BLEACH -> "Bleach"
     }
 
     fun plateSpace(s: PlateSpace): String = when (s) {

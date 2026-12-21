@@ -3,6 +3,7 @@
 // lamp bars, the histogram.
 import MimizanCore
 import SwiftUI
+import UIKit
 
 struct Chip: View {
     let label: String
@@ -104,20 +105,62 @@ struct ProcessChoice: View {
     }
 }
 
-/// The taking filters as one row over the paper strip, the width shared
-/// in equal fields, one type size whichever process stands: in Mono the
-/// seven glasses (Pan and the six Wratten numbers), in Color the three
-/// ways to the plate. The chosen one is written in its own colour — the
+/// Where the fields of a filter row stand, in points from the row's
+/// left edge. Twin of the Android `FilterFields` and of the desktop's
+/// strip.
+enum FilterFields {
+    /// `words.count + 1` edges from 0 to `width`. Equal fields while the
+    /// widest word has its room (`pad` round it) in one; else every field
+    /// its own word, the room left over shared out evenly. A row too
+    /// narrow for its words takes the same share off every one.
+    static func edges(width: CGFloat, words: [CGFloat], pad: CGFloat) -> [CGFloat] {
+        let n = max(words.count, 1)
+        let widest = words.max() ?? 0
+        let sum = words.reduce(0, +)
+        let equal = (widest + pad) * CGFloat(n) <= width
+        var edges: [CGFloat] = [0]
+        for k in 0..<n {
+            let word = k < words.count ? words[k] : 0
+            let field: CGFloat
+            if equal {
+                field = width / CGFloat(n)
+            } else if sum <= width {
+                field = word + (width - sum) / CGFloat(n)
+            } else {
+                field = word * width / sum
+            }
+            edges.append(edges[k] + field)
+        }
+        edges[n] = width
+        return edges
+    }
+
+    /// The field under `x`; a finger drawn past an end stays in the last field.
+    static func index(_ edges: [CGFloat], at x: CGFloat) -> Int {
+        let n = edges.count - 1
+        var i = 0
+        while i < n - 1 && x >= edges[i + 1] { i += 1 }
+        return i
+    }
+}
+
+/// The taking filters as a row over the paper strip, one type size
+/// whichever process stands: in Mono the seven glasses (Pan and the six
+/// Wratten numbers), in Color the ways to the plate. The width is shared
+/// in equal fields while the widest word has its room in one; else every
+/// field is as wide as its word, the room left over shared out evenly
+/// (`FilterFields`). The chosen one is written in its own colour — the
 /// glass in front of the lens, read without reading — with a line under
 /// it that slides over on a change; the others grey. A tap chooses, a
 /// finger drawn along the row scrubs through them with the picture
 /// following. A field that cannot be used as it stands (Camera without
 /// the lens's matrix yet) is dimmed, and still answers: the fallback
-/// shows what it is.
+/// shows what it is. `selected` is nil where the choice stands in
+/// another row: then no word is lit and there is no line.
 struct FilterStrip: View {
     let labels: [String]
     let inks: [Color]
-    let selected: Int
+    let selected: Int?
     var dimmed: Set<Int> = []
     let onSelect: (Int) -> Void
 
@@ -129,13 +172,21 @@ struct FilterStrip: View {
         )
     }
 
-    static func plate(selected: PlateFilters, hasMatrix: Bool, onSelect: @escaping (PlateFilters) -> Void) -> FilterStrip {
-        FilterStrip(
-            labels: PlateFilters.all.map(Format.plateFilters), inks: PlateFilters.all.map { _ in .white },
-            selected: PlateFilters.all.firstIndex(of: selected) ?? 0,
-            dimmed: hasMatrix ? [] : [PlateFilters.all.firstIndex(of: .camera) ?? 0],
-            onSelect: { onSelect(PlateFilters.all[$0]) }
-        )
+    /// The ways to the plate as two rows, one choice between them: over,
+    /// the three sets of taking filters; under, the five looks. A look
+    /// stands on the camera's matrix as Camera does, so without one all
+    /// six are dimmed and give the channels.
+    static func plate(selected: PlateFilters, hasMatrix: Bool, onSelect: @escaping (PlateFilters) -> Void) -> some View {
+        VStack(spacing: FilterStrip.rowGap) {
+            ForEach([PlateFilters.sets, PlateFilters.looks], id: \.self) { row in
+                FilterStrip(
+                    labels: row.map(Format.plateFilters), inks: row.map { _ in .white },
+                    selected: row.firstIndex(of: selected),
+                    dimmed: hasMatrix ? [] : Set(row.indices.filter { row[$0].needsMatrix }),
+                    onSelect: { onSelect(row[$0]) }
+                )
+            }
+        }
     }
 
     /// The room between the filter row and the paper strip under it.
@@ -144,6 +195,22 @@ struct FilterStrip: View {
     /// little high, scrubbed through the filters. Twin of the Android
     /// `FilterStripGap`.
     static let gap: CGFloat = 20
+
+    /// The room between the two rows of the plate: they are one choice,
+    /// so they stand close, with enough between them that a tap meets
+    /// its row. Twin of the Android `FilterRowGap`.
+    static let rowGap: CGFloat = 6
+
+    /// The room a word has round it in a field, both sides together.
+    static let fieldPad: CGFloat = 8
+
+    /// A label's width as the row writes it: the caption size as the
+    /// reader has set it, semibold.
+    static func wordWidth(_ label: String) -> CGFloat {
+        let size = UIFont.preferredFont(forTextStyle: .caption1).pointSize
+        let font = UIFont.systemFont(ofSize: size, weight: .semibold)
+        return ceil((label as NSString).size(withAttributes: [.font: font]).width)
+    }
 
     /// The glass's own colour, as it looks held up to the light.
     static func ink(_ f: Filter) -> Color {
@@ -159,9 +226,8 @@ struct FilterStrip: View {
     }
 
     var body: some View {
-        let n = max(labels.count, 1)
         GeometryReader { g in
-            let w = g.size.width / CGFloat(n)
+            let edges = FilterFields.edges(width: g.size.width, words: labels.map(FilterStrip.wordWidth), pad: FilterStrip.fieldPad)
             ZStack(alignment: .bottomLeading) {
                 HStack(spacing: 0) {
                     ForEach(labels.indices, id: \.self) { i in
@@ -170,21 +236,24 @@ struct FilterStrip: View {
                             .lineLimit(1)
                             .minimumScaleFactor(0.7)
                             .foregroundStyle(i == selected ? inks[i] : Color.gray.opacity(dimmed.contains(i) ? 0.4 : 0.8))
-                            .frame(width: w, height: g.size.height)
+                            .frame(width: edges[i + 1] - edges[i], height: g.size.height)
                             .contentShape(Rectangle())
                             .onTapGesture { onSelect(i) }
                     }
                 }
-                Rectangle()
-                    .fill(inks[min(selected, inks.count - 1)])
-                    .frame(width: w * 0.6, height: 2)
-                    .offset(x: w * CGFloat(selected) + w * 0.2)
-                    .animation(.easeOut(duration: 0.15), value: selected)
+                if let selected, labels.indices.contains(selected) {
+                    let w = edges[selected + 1] - edges[selected]
+                    Rectangle()
+                        .fill(inks[min(selected, inks.count - 1)])
+                        .frame(width: w * 0.6, height: 2)
+                        .offset(x: edges[selected] + w * 0.2)
+                        .animation(.easeOut(duration: 0.15), value: selected)
+                }
             }
             .highPriorityGesture(
                 DragGesture(minimumDistance: 8)
                     .onChanged { v in
-                        let i = min(max(Int(v.location.x / w), 0), n - 1)
+                        let i = FilterFields.index(edges, at: v.location.x)
                         if i != selected { onSelect(i) }
                     }
             )

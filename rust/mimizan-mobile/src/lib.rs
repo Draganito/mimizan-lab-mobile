@@ -98,8 +98,8 @@ pub fn mix_weights(params: DevelopParams, wb_gains: Option<Vec<f64>>) -> Result<
 /// for `params`, a frame with these `COLOR_CORRECTION_GAINS` and this
 /// `SENSOR_COLOR_TRANSFORM` (9 values, rows R, G, B, XYZ → camera; the
 /// D65 one when the device offers two). The live viewfinder mixes its
-/// three positives with exactly these numbers. `Camera` without a matrix
-/// resolves to `Channels`.
+/// three positives with exactly these numbers. `Camera` and the looks
+/// resolve to `Channels` without a matrix.
 #[uniffi::export]
 pub fn plate_weights(
     params: DevelopParams,

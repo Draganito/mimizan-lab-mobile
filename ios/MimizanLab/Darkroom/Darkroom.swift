@@ -459,6 +459,11 @@ final class Darkroom {
         case .camera: return "_plate"
         case .wratten: return "_plate_wratten"
         case .channels: return "_plate_channels"
+        case .standard: return "_plate_standard"
+        case .vivid: return "_plate_vivid"
+        case .documentary: return "_plate_documentary"
+        case .album: return "_plate_album"
+        case .bleach: return "_plate_bleach"
         }
     }
 

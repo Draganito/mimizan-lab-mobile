@@ -155,10 +155,15 @@ the camera's own preview, desaturated in mono, untouched in colour.
    the three-colour plate. The taking filter is a row over the paper
    strip, under the finder (where the finder is the paper) and in the
    developer: in Mono the seven glasses (Pan, Y8, YG11, O16, R25, G58,
-   B47), in Color the three ways to the plate, Camera (the sensor's
-   colour matrix), Wratten (25/58/47) or Channels — the width shared in
-   equal fields, the chosen one written in the glass's own colour with
-   a line under it, a tap or a finger drawn along the row. The finder
+   B47), in Color two rows with one choice between them: the three
+   sets of taking filters, Camera (the sensor's colour matrix), Wratten
+   (25/58/47) or Channels, and under them five looks on the camera's
+   matrix, Standard, Vivid, Documentary, Album and Bleach. The width is
+   shared in equal fields while the widest word fits one, else by the
+   words; the chosen one is written in the glass's own colour with a
+   line under it, a tap or a finger drawn along the row. A look needs
+   the matrix as Camera does: without one it is dimmed and gives the
+   channels. The finder
    shows the standing filter, the next frame is mixed with it, and a
    change in the developer (a re-mix without developing again) becomes
    the standing one, as the process does. The frame remembers the

@@ -682,8 +682,8 @@ impl Developed {
     /// Turn the development into a three-colour plate (or change its
     /// filters / primaries): a re-mix, not a re-development. The monochrome
     /// mix stays stored; `remix` returns to it. Returns the three taking
-    /// filters as resolved for this frame (`Camera` becomes `Channels`
-    /// without a colour matrix).
+    /// filters as resolved for this frame (`Camera` and the looks become
+    /// `Channels` without a colour matrix).
     pub fn set_plate(&self, filters: PlateFilters, space: PlateSpace) -> Result<PlateWeights> {
         let mut g = lock_msg(self.inner.lock())?;
         let w = g.resolve_plate(filters, space)?;

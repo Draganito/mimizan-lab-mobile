@@ -310,6 +310,18 @@ pub enum PlateFilters {
     Wratten,
     /// The balanced channels as they are (Library of Congress).
     Channels,
+    /// Look: the everyday palette, fuller than the matrix alone. A look
+    /// is the camera set with a fixed table in front of it, and like it
+    /// falls back to `Channels` without a matrix.
+    Standard,
+    /// Look: strong, saturated colour.
+    Vivid,
+    /// Look: quiet colour, blue and green held back.
+    Documentary,
+    /// Look: the palette of a print from colour negative film.
+    Album,
+    /// Look: most of the colour taken out, as a bleach bypass leaves it.
+    Bleach,
 }
 
 impl PlateFilters {
@@ -318,6 +330,11 @@ impl PlateFilters {
             Self::Camera => CorePlateFilters::Camera,
             Self::Wratten => CorePlateFilters::Wratten,
             Self::Channels => CorePlateFilters::Channels,
+            Self::Standard => CorePlateFilters::Standard,
+            Self::Vivid => CorePlateFilters::Vivid,
+            Self::Documentary => CorePlateFilters::Documentary,
+            Self::Album => CorePlateFilters::Album,
+            Self::Bleach => CorePlateFilters::Bleach,
         }
     }
     pub fn from_core(f: CorePlateFilters) -> Self {
@@ -325,6 +342,11 @@ impl PlateFilters {
             CorePlateFilters::Camera => Self::Camera,
             CorePlateFilters::Wratten => Self::Wratten,
             CorePlateFilters::Channels => Self::Channels,
+            CorePlateFilters::Standard => Self::Standard,
+            CorePlateFilters::Vivid => Self::Vivid,
+            CorePlateFilters::Documentary => Self::Documentary,
+            CorePlateFilters::Album => Self::Album,
+            CorePlateFilters::Bleach => Self::Bleach,
         }
     }
 }
@@ -363,8 +385,8 @@ pub struct PlateWeights {
     pub red: Weights,
     pub green: Weights,
     pub blue: Weights,
-    /// The set the rows came from (`Camera` becomes `Channels` when the
-    /// frame carries no colour matrix).
+    /// The set the rows came from (`Camera` and the looks become
+    /// `Channels` when the frame carries no colour matrix).
     pub filters: PlateFilters,
 }
 
