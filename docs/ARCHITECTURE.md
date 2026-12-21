@@ -160,8 +160,8 @@ separation:
   weight sliders on the phone. The re-mix also writes the process and
   filter to the frame's recipe (`Darkroom.setSettings`), so the roll's
   line and a later "Develop again" start from the choice.
-* soft / hard -> stops of time from the paper's base exposure, ±3, in
-  twelfths. Zero is the base print (about grade 2). The taking filter
+* soft / hard -> stops of time from the paper's base exposure. Zero is
+  the base print (about grade 2). The taking filter
   stands in `Prefs.filter` (`"filter"`, the engine's enum name) beside
   the process and the plate's filters; `withStandingProcess` puts it
   into the next frame's `DevelopSettings`, the finder's tone follows
@@ -176,7 +176,10 @@ separation:
   from `paper_lut` for the pair over the scene, from five stops under
   the grey card to the clip (`GradeMath.stripLinearAt` on Android,
   `PaperStrip.linearAt` on iOS; the desktop's strip has the same axis)
-  — a one-finger drag shifts the pair (`shiftGrade`), a
+  — a one-finger drag shifts the pair (`shiftGrade`, the core's
+  `SplitGrade::shifted` behind `paper_shifted`: the exposure stops at
+  ±3, not either time, so a drag at grade 00 starts where the pair
+  stands), a
   two-finger spread sets the grade (`spreadNotches`: one stop of
   hard light over soft per doubling of the spread, a twelfth to the
   notch), a double tap
@@ -184,8 +187,12 @@ separation:
   The step of grade is the core's, `SplitGrade::graded` behind
   `paper_graded` (`Prefs.graded` in both apps), the same the desktop's
   wheel takes: the print's mid-grey stays where it is, the grade stops
-  at 00 and at 5 and before an exposure would leave ±3, both exposures
-  stay on the twelfth grid, and the same steps back give the same pair.
+  at 00 and at 5, and the same steps back give the same pair. The grade
+  is on twelfths; the two exposures stand between them, where the speed
+  match of the grade lies, and the apps keep them as the core gives
+  them (`clampStops`, inside the core's `time_reach`). Before 0.17.50
+  both apps snapped them to twelfths, and the print went lighter and
+  darker from one notch to the next.
   The pair is what reaches the core, the files and the exports, exactly
   as two sliders set it before. Preview, histogram and
   the 1:1 window evaluate `Tone::Paper` per pixel, the same map the JPEG

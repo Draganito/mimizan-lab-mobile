@@ -33,36 +33,24 @@ class GradeMathTest {
     }
 
     @Test
-    fun shiftGradeMovesBothAndKeepsTheGap() {
-        val p = GradeMath.shiftGrade(0.5, -0.25, 1.0, limit)
-        assertEquals(1.5, p.soft, eps)
-        assertEquals(0.75, p.hard, eps)
+    fun aPaperExposureIsKeptAsItStandsInsideTheLimit() {
+        // The core's step of grade puts the two exposures between the
+        // twelfths. Before, they were snapped to twelfths here, and the
+        // print went lighter and darker from one notch to the next.
+        assertEquals(0.09, GradeMath.clampStops(0.09, limit), 0.0)
+        assertEquals(-1.2345, GradeMath.clampStops(-1.2345, limit), 0.0)
+        assertEquals(3.0, GradeMath.clampStops(7.0, limit), eps)
+        assertEquals(-3.0, GradeMath.clampStops(-3.4, limit), eps)
+        assertEquals(0.0, GradeMath.clampStops(Double.NaN, limit), eps)
+        assertEquals(0.0, GradeMath.clampStops(Double.NEGATIVE_INFINITY, limit), eps)
+        // A frame's file gives the pair back as it was written.
+        val p = Print(Grade(0.4321, -1.0679), Peak(PeakMode.CUSTOM, 1.1, 0.6), Lamps(0.25, -1.5))
+        val back = Recipe.fromJson(Recipe.toJson(p, DevelopSettings()).toString(), limit, peakLimits, standingPeak, lampLimit)
+        assertEquals(p.grade, back?.first?.grade)
     }
 
-    @Test
-    fun shiftGradeStopsAtTheLimitSoTheGapStays() {
-        // Up: the higher slider has 1 stop of room.
-        val up = GradeMath.shiftGrade(1.0, 2.0, 2.5, limit)
-        assertEquals(2.0, up.soft, eps)
-        assertEquals(3.0, up.hard, eps)
-        // Down: the lower slider has 2 stops of room.
-        val down = GradeMath.shiftGrade(-1.0, 1.0, -5.0, limit)
-        assertEquals(-3.0, down.soft, eps)
-        assertEquals(-1.0, down.hard, eps)
-        // A pair spanning the whole range cannot move.
-        val full = GradeMath.shiftGrade(-3.0, 3.0, 1.0, limit)
-        assertEquals(-3.0, full.soft, eps)
-        assertEquals(3.0, full.hard, eps)
-    }
-
-    @Test
-    fun shiftGradeSnapsTheDeltaNotThePair() {
-        // 0.3 stops is 3.6 twelfths: the nearest twelfth is 4.
-        val p = GradeMath.shiftGrade(0.0, 0.0, 0.3, limit)
-        assertEquals(4.0 / 12.0, p.soft, eps)
-        assertEquals(4.0 / 12.0, p.hard, eps)
-        assertEquals(0.0, GradeMath.shiftGrade(0.0, 0.0, Double.NaN, limit).soft, eps)
-    }
+    // The drag of one finger is the core's (`paper_shifted`); its tests
+    // are with the core's, in rust/mimizan-mobile/tests/host.rs.
 
     // The spread of two fingers: notches of grade for the core's step.
 

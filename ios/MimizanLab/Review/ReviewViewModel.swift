@@ -194,7 +194,7 @@ final class ReviewViewModel {
     /// grade at once; the standing grade in the settings stays where it
     /// is, so the next frame does not inherit this correction.
     func setGrade(soft: Double, hard: Double) {
-        print.grade = Prefs.snapGrade(soft: soft, hard: hard)
+        print.grade = Prefs.clampGrade(soft: soft, hard: hard)
         darkroom.setPrint(name, print)
         schedule { await self.renderNow() }
     }

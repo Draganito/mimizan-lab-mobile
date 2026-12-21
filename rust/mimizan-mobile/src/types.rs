@@ -599,11 +599,30 @@ pub struct PaperPair {
 /// `SplitGrade::graded`, the step the desktop's wheel takes and the
 /// phone's spread of two fingers. The grade stops at 00 and at 5. One
 /// filter's time may pass ±[`paper_stop_limit`] and stays inside
-/// [`paper_time_reach`]. Both exposures come back on twelfths. A pair
-/// that is not finite reads as the base print.
+/// [`paper_time_reach`]. The grade comes back on twelfths; the two
+/// exposures stand between them, where the speed match of the grade
+/// lies, so the apps keep them as they come and do not snap them. A
+/// pair that is not finite reads as the base print.
 #[uniffi::export]
 pub fn paper_graded(soft: f64, hard: f64, notches: i32) -> PaperPair {
     let g = mimizan_core::paper::SplitGrade::new(soft, hard).graded(notches);
+    PaperPair { soft: g.soft, hard: g.hard }
+}
+
+/// `delta` stops more time on both filters, snapped to a twelfth: the
+/// core's `SplitGrade::shifted`, the desktop's drag over the strip and
+/// the phone's one finger. The gap stays, and with it the grade. The
+/// exposure, what both have beyond the speed-matched pair of that
+/// grade, stops at the last twelfth inside ±[`paper_stop_limit`]; one
+/// filter's time may stand beyond it, inside [`paper_time_reach`].
+/// Before 0.17.50 the apps held each time inside ±[`paper_stop_limit`]
+/// themselves. At grade 00 the hard time stands three and a half stops
+/// under the base, so the first move of a finger took the print half a
+/// stop along, whichever way it went. A pair or a `delta` that is not
+/// finite reads as zero.
+#[uniffi::export]
+pub fn paper_shifted(soft: f64, hard: f64, delta: f64) -> PaperPair {
+    let g = mimizan_core::paper::SplitGrade::new(soft, hard).shifted(delta);
     PaperPair { soft: g.soft, hard: g.hard }
 }
 

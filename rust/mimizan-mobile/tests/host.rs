@@ -196,17 +196,19 @@ fn paper_graded_changes_the_grade_and_leaves_the_grey_card_at_its_tone() {
     assert_eq!(paper_graded(hardest.soft, hardest.hard, 1), hardest);
     assert_eq!(paper_graded(softest.soft, softest.hard, -1), softest);
 
-    // On the way the grey card keeps its tone, to the twelfth the pair is
-    // written in, and the pair is one the files can carry.
+    // On the way the grey card keeps its tone and the pair is one the
+    // files can carry. The grade is on twelfths, the two exposures are
+    // not. Before, both were, and the grey card ran 0.06 of a density
+    // either way from one notch to the next.
     let (soft_end, hard_end) = grade_ends();
     assert_eq!(((softest.hard - softest.soft) * 12.0).round() as i32, soft_end);
     assert_eq!(((hardest.hard - hardest.soft) * 12.0).round() as i32, hard_end);
     for n in soft_end..=hard_end {
         let p = paper_graded(0.0, 0.0, n);
-        assert!((density(&p) - GREY_DENSITY).abs() < 0.06, "{n}: grey card at {}", density(&p));
+        assert!((density(&p) - GREY_DENSITY).abs() < 1e-4, "{n}: grey card at {}", density(&p));
         assert!(((p.hard - p.soft) * 12.0 - f64::from(n)).abs() < 1e-9, "{n}: the grade");
         for v in [p.soft, p.hard] {
-            assert!((v * 12.0 - (v * 12.0).round()).abs() < 1e-9 && v.abs() <= carried + 1e-9, "{n}: {v}");
+            assert!(v.abs() <= carried + 1e-9, "{n}: {v}");
         }
         assert_eq!(paper_graded(p.soft, p.hard, -n), PaperPair { soft: 0.0, hard: 0.0 }, "{n}: and back");
         assert_eq!(split(&p), SplitGrade::default().graded(n), "{n}: the core's step");
@@ -220,6 +222,61 @@ fn paper_graded_changes_the_grade_and_leaves_the_grey_card_at_its_tone() {
     // No step is the pair itself; a pair that is no number is the base print.
     assert_eq!(paper_graded(0.5, -0.25, 0), PaperPair { soft: 0.5, hard: -0.25 });
     assert_eq!(paper_graded(f64::NAN, f64::INFINITY, 0), PaperPair { soft: 0.0, hard: 0.0 });
+}
+
+/// One finger on the paper strip: the exposure and nothing else, at
+/// every grade.
+#[test]
+fn paper_shifted_moves_the_exposure_and_leaves_the_grade() {
+    use mimizan_core::paper::{grade_ends, time_reach, SplitGrade, STOP_LIMIT};
+    let twelfth = 1.0 / 12.0;
+    let carried = time_reach();
+
+    // Both times move by the same stops, the move on twelfths.
+    assert_eq!(paper_shifted(0.5, -0.25, 1.0), PaperPair { soft: 1.5, hard: 0.75 });
+    let p = paper_shifted(0.0, 0.0, 0.3);
+    assert!((p.soft - 4.0 * twelfth).abs() < 1e-12 && p.soft == p.hard, "0.3 stops is 3.6 twelfths: {p:?}");
+    assert_eq!(paper_shifted(0.5, -0.25, f64::NAN), PaperPair { soft: 0.5, hard: -0.25 });
+    assert_eq!(paper_shifted(f64::NAN, f64::INFINITY, 0.0), PaperPair { soft: 0.0, hard: 0.0 });
+
+    // Grade 00 at the base exposure: the hard time stands beyond three
+    // stops. Before, the apps held each time inside three stops, and a
+    // twelfth either way took the print 0.48 stops along.
+    let softest = paper_graded(0.0, 0.0, -1000);
+    assert!(softest.hard < -STOP_LIMIT - 0.4, "{softest:?}");
+    for d in [twelfth, -twelfth] {
+        let p = paper_shifted(softest.soft, softest.hard, d);
+        assert!(
+            (p.soft - softest.soft - d).abs() < 1e-12 && (p.hard - softest.hard - d).abs() < 1e-12,
+            "{d}: {p:?}"
+        );
+    }
+
+    // At every grade: no move is the pair itself, a drag as far as it
+    // goes ends within a twelfth of three stops of exposure, the gap
+    // stays, and the pair is one the files can carry.
+    let (soft_end, hard_end) = grade_ends();
+    for n in soft_end..=hard_end {
+        let matched = paper_graded(0.0, 0.0, n);
+        assert_eq!(paper_shifted(matched.soft, matched.hard, 0.0), matched, "{n}: no move");
+        for way in [1.0, -1.0] {
+            let p = paper_shifted(matched.soft, matched.hard, way * 100.0);
+            let exposure = way * (p.soft - matched.soft);
+            assert!(
+                exposure <= STOP_LIMIT + 1e-9 && exposure > STOP_LIMIT - twelfth,
+                "{n}: exposure {exposure}"
+            );
+            assert!(((p.hard - p.soft) - (matched.hard - matched.soft)).abs() < 1e-12, "{n}: the gap");
+            assert!(p.soft.abs() <= carried + 1e-9 && p.hard.abs() <= carried + 1e-9, "{n}: {p:?}");
+            assert!(paper_lut(p.soft, p.hard, 16).is_ok(), "{n}: {p:?}");
+            // At the end another move outwards is no move; the way back is open.
+            assert_eq!(paper_shifted(p.soft, p.hard, way), p, "{n}: the end");
+            let back = paper_shifted(p.soft, p.hard, -way);
+            assert!((way * (p.soft - back.soft) - 1.0).abs() < 1e-12, "{n}: back {back:?}");
+            let core = SplitGrade::new(matched.soft, matched.hard).shifted(way * 100.0);
+            assert_eq!((p.soft, p.hard), (core.soft, core.hard), "{n}: the core's drag");
+        }
+    }
 }
 
 #[test]

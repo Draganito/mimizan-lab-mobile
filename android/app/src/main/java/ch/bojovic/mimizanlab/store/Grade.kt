@@ -19,7 +19,7 @@ data class Grade(val soft: Double, val hard: Double) {
 
         /** A grade from its object; null when the fields are not there. */
         fun fromJson(o: JSONObject, limit: Double): Grade? = runCatching {
-            Grade(GradeMath.snapStops(o.getDouble("soft"), limit), GradeMath.snapStops(o.getDouble("hard"), limit))
+            Grade(GradeMath.clampStops(o.getDouble("soft"), limit), GradeMath.clampStops(o.getDouble("hard"), limit))
         }.getOrNull()
     }
 }
@@ -134,20 +134,19 @@ object Recipe {
  * their own, so nothing here needs the native library.
  */
 object GradeMath {
-    /** Twelfths of a stop, inside ±[limit]; a non-finite value snaps to zero. */
+    /** Twelfths of a stop, inside ±[limit]; a non-finite value snaps to zero. A lamp stands on these. */
     fun snapStops(v: Double, limit: Double): Double =
         (kotlin.math.round(finiteOrZero(v) * 12.0) / 12.0).coerceIn(-limit, limit)
 
     /**
-     * Add [delta] stops to both exposures, snapped to a twelfth, and stop
-     * at [limit] so the gap stays.
+     * A paper exposure as it stands, inside ±[limit]; a non-finite value
+     * is zero. The grade is on twelfths, the two exposures are not: the
+     * core's step puts them where the speed match of the grade lies,
+     * between the twelfths ([Prefs.graded]). Snapped to twelfths, as
+     * they were before, the print went lighter and darker from one
+     * notch of grade to the next.
      */
-    fun shiftGrade(soft: Double, hard: Double, delta: Double, limit: Double): Grade {
-        val lo = -limit - minOf(soft, hard)
-        val hi = limit - maxOf(soft, hard)
-        val d = (kotlin.math.round(finiteOrZero(delta) * 12.0) / 12.0).coerceIn(lo, hi)
-        return Grade(soft + d, hard + d)
-    }
+    fun clampStops(v: Double, limit: Double): Double = finiteOrZero(v).coerceIn(-limit, limit)
 
     /** A lamp is on when it is off zero by at least half a twelfth of a stop. */
     fun lampOn(v: Double): Boolean = kotlin.math.abs(v) >= 1.0 / 24.0

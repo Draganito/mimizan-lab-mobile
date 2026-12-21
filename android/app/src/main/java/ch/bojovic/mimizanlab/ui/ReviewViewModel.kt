@@ -199,7 +199,7 @@ class ReviewViewModel(app: Application) : AndroidViewModel(app) {
      * the next frame stay on the standing grade.
      */
     fun setGrade(soft: Double, hard: Double) {
-        val g = Prefs.snapGrade(soft, hard)
+        val g = Prefs.clampGrade(soft, hard)
         _state.update { it.copy(print = it.print.copy(grade = g)) }
         darkroom.setPrint(_state.value.name, _state.value.print)
         renderJob?.cancel()

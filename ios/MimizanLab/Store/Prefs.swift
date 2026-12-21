@@ -179,8 +179,8 @@ final class Prefs {
     private(set) var finderMatch: FinderMatches
 
     init() {
-        soft = Prefs.snapStops(store.double(forKey: Keys.soft))
-        hard = Prefs.snapStops(store.double(forKey: Keys.hard))
+        soft = Prefs.clampStops(store.double(forKey: Keys.soft))
+        hard = Prefs.clampStops(store.double(forKey: Keys.hard))
         lampRed = Prefs.snapLamp(store.double(forKey: Keys.lampRed))
         lampBlue = Prefs.snapLamp(store.double(forKey: Keys.lampBlue))
         if let raw = store.string(forKey: Keys.peakMode), let mode = PeakMode(rawValue: raw), PeakMode.standing.contains(mode) {
@@ -260,9 +260,9 @@ final class Prefs {
         matrixVersion += 1
     }
 
-    /// The standing pair, each snapped and inside the limit.
+    /// The standing pair, each as it stands and inside the limit.
     func setGrade(soft s: Double, hard h: Double) {
-        let g = Prefs.snapGrade(soft: s, hard: h)
+        let g = Prefs.clampGrade(soft: s, hard: h)
         soft = g.soft
         hard = g.hard
         store.set(soft, forKey: Keys.soft)
@@ -343,13 +343,17 @@ final class Prefs {
 
     func markRollHintShown() { store.set(true, forKey: Keys.rollHint) }
 
-    /// Add `delta` stops to both exposures, snapped to a twelfth, and stop
-    /// at the limit so the gap between them stays.
+    /// `delta` stops more time on both exposures, snapped to a twelfth:
+    /// the core's drag, the one the desktop's strip takes. The gap
+    /// stays. The exposure, what both have beyond the speed-matched pair
+    /// of the grade, stops at ±`stopLimit`; one filter's time may stand
+    /// beyond it, inside `timeReach`. Before, each time was held inside
+    /// ±`stopLimit` here. At grade 00 the hard time stands three and a
+    /// half stops under the base, so the first move of a finger took the
+    /// print half a stop along.
     nonisolated static func shiftGrade(soft: Double, hard: Double, by delta: Double) -> (Double, Double) {
-        let lo = -stopLimit - min(soft, hard)
-        let hi = stopLimit - max(soft, hard)
-        let d = min(max((finiteOrZero(delta) * 12).rounded() / 12, lo), hi)
-        return (soft + d, hard + d)
+        let p = paperShifted(soft: soft, hard: hard, delta: delta)
+        return (p.soft, p.hard)
     }
 
     /// A lamp is on when it is off zero by at least half a twelfth of a stop.
@@ -384,15 +388,15 @@ final class Prefs {
         return (now: remembered ?? 0, remembered: remembered)
     }
 
-    /// A grade, each exposure snapped and inside ±`timeReach`.
-    nonisolated static func snapGrade(soft: Double, hard: Double) -> Grade {
-        Grade(soft: snapStops(soft), hard: snapStops(hard))
+    /// A grade, each exposure as it stands and inside ±`timeReach`.
+    nonisolated static func clampGrade(soft: Double, hard: Double) -> Grade {
+        Grade(soft: clampStops(soft), hard: clampStops(hard))
     }
 
     /// The grade as the core counts it: hard light over soft, in twelfths
     /// of a stop. Zero is the paper's grade 2.
     nonisolated static func gradeTwelfths(soft: Double, hard: Double) -> Int {
-        Int(((snapStops(hard) - snapStops(soft)) * 12).rounded())
+        Int(((clampStops(hard) - clampStops(soft)) * 12).rounded())
     }
 
     /// Notches of grade a spread of two fingers by `scale` stands for, a
@@ -429,9 +433,14 @@ final class Prefs {
     /// The range of the peak fields: the core's `recipe::PEAK_*`.
     nonisolated static let peakLimits: PeakLimits = MimizanCore.peakLimits()
 
-    /// Twelfths of a stop, inside ±`timeReach`; a non-finite value snaps to zero.
-    nonisolated static func snapStops(_ v: Double) -> Double {
-        min(max((finiteOrZero(v) * 12).rounded() / 12, -timeReach), timeReach)
+    /// A paper exposure as it stands, inside ±`timeReach`; a non-finite
+    /// value is zero. The grade is on twelfths, the two exposures are
+    /// not: the core's step puts them where the speed match of the grade
+    /// lies, between the twelfths (`graded`). Snapped to twelfths, as
+    /// they were before, the print went lighter and darker from one
+    /// notch of grade to the next. Twin of the Android `GradeMath.clampStops`.
+    nonisolated static func clampStops(_ v: Double) -> Double {
+        min(max(finiteOrZero(v), -timeReach), timeReach)
     }
 
     /// A peak radius inside the core's range; a non-finite value is the default.

@@ -281,8 +281,7 @@ extension Color {
 /// ramp widens (softer) or closes (harder) round the print's mid-grey,
 /// which stays where it is, as when one speed-matched filter is changed
 /// for another (`Prefs.graded`, the core's step, two stops of hard light
-/// over soft to the doubling). The grade stops at 00 and at 5, and
-/// sooner where a lighter print leaves the hard light no room; a pair
+/// over soft to the doubling). The grade stops at 00 and at 5; a pair
 /// from before that lies beyond an end stays there and comes back on a
 /// step inwards. Both gestures together are allowed. A double tap
 /// is the base print; a second double tap on a strip already there

@@ -10,6 +10,7 @@ import ch.bojovic.mimizanlab.engine.PlateSpace
 import ch.bojovic.mimizanlab.engine.Process
 import ch.bojovic.mimizanlab.engine.lampLimit
 import ch.bojovic.mimizanlab.engine.paperGraded
+import ch.bojovic.mimizanlab.engine.paperShifted
 import ch.bojovic.mimizanlab.engine.paperStopLimit
 import ch.bojovic.mimizanlab.engine.paperTimeReach
 import ch.bojovic.mimizanlab.engine.peakLimits
@@ -51,7 +52,7 @@ class Prefs(context: Context) {
     private val sp = context.getSharedPreferences("mimizan", Context.MODE_PRIVATE)
 
     private val _grade = MutableStateFlow(
-        Grade(snapStops(finiteOrZero(sp.getFloat(KEY_SOFT, 0f))), snapStops(finiteOrZero(sp.getFloat(KEY_HARD, 0f)))),
+        Grade(clampStops(finiteOrZero(sp.getFloat(KEY_SOFT, 0f))), clampStops(finiteOrZero(sp.getFloat(KEY_HARD, 0f)))),
     )
     /**
      * The standing grade: what the finder shows, what the automatic JPEG
@@ -64,7 +65,7 @@ class Prefs(context: Context) {
 
     /** Both exposures at once: one write, one emission of [grade]. */
     fun setGrade(soft: Double, hard: Double) {
-        val g = snapGrade(soft, hard)
+        val g = clampGrade(soft, hard)
         _grade.value = g
         sp.edit {
             putFloat(KEY_SOFT, g.soft.toFloat())
@@ -253,8 +254,18 @@ class Prefs(context: Context) {
         fun customPeak(radius: Double, amount: Double): Peak =
             Peak(PeakMode.CUSTOM, GradeMath.clampPeakRadius(radius, PEAK), GradeMath.clampPeakAmount(amount, PEAK))
 
-        /** Add [delta] stops to both exposures, snapped to a twelfth, and stop at the limit so the gap stays. */
-        fun shiftGrade(soft: Double, hard: Double, delta: Double): Grade = GradeMath.shiftGrade(soft, hard, delta, STOP_LIMIT)
+        /**
+         * [delta] stops more time on both exposures, snapped to a
+         * twelfth: the core's drag, the one the desktop's strip takes.
+         * The gap stays. The exposure, what both have beyond the
+         * speed-matched pair of the grade, stops at ±[STOP_LIMIT]; one
+         * filter's time may stand beyond it, inside [TIME_REACH]. Before,
+         * each time was held inside ±[STOP_LIMIT] here. At grade 00 the
+         * hard time stands three and a half stops under the base, so the
+         * first move of a finger took the print half a stop along.
+         */
+        fun shiftGrade(soft: Double, hard: Double, delta: Double): Grade =
+            paperShifted(soft, hard, delta).let { Grade(it.soft, it.hard) }
 
         /**
          * The pair [notches] twelfths of a stop harder, or softer below
@@ -266,11 +277,11 @@ class Prefs(context: Context) {
         fun graded(soft: Double, hard: Double, notches: Int): Grade =
             paperGraded(soft, hard, notches).let { Grade(it.soft, it.hard) }
 
-        /** Twelfths of a stop, inside ±[TIME_REACH]; a non-finite value snaps to zero. */
-        fun snapStops(v: Double): Double = GradeMath.snapStops(v, TIME_REACH)
+        /** A paper exposure as it stands, inside ±[TIME_REACH]; a non-finite value is zero. */
+        fun clampStops(v: Double): Double = GradeMath.clampStops(v, TIME_REACH)
 
-        /** A grade, each exposure snapped and inside ±[TIME_REACH]. */
-        fun snapGrade(soft: Double, hard: Double): Grade = Grade(snapStops(soft), snapStops(hard))
+        /** A grade, each exposure as it stands and inside ±[TIME_REACH]. */
+        fun clampGrade(soft: Double, hard: Double): Grade = Grade(clampStops(soft), clampStops(hard))
 
         private fun finiteOrZero(v: Float): Double = GradeMath.finiteOrZero(v.toDouble())
 

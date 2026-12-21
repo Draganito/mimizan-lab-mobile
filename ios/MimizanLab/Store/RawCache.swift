@@ -83,7 +83,7 @@ private struct RecipeFile: Codable {
     }
 
     func print(standingPeak: Peak) -> Print {
-        Print(grade: Prefs.snapGrade(soft: soft, hard: hard), peak: peak ?? standingPeak, lamps: lamps ?? .zero)
+        Print(grade: Prefs.clampGrade(soft: soft, hard: hard), peak: peak ?? standingPeak, lamps: lamps ?? .zero)
     }
 
     var settings: DevelopSettings {
