@@ -1,0 +1,1 @@
+A frame is developed sooner: the separation takes less time and gives the same picture, and the roll's thumbnail prints only its own pixels. The review draws while a picture is exported. The core is 0.99.30.
