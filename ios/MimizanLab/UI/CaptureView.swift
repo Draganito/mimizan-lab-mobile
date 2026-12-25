@@ -342,6 +342,43 @@ private struct LicenseText: View {
     }
 }
 
+private struct SeparationBenchmark: View {
+    let darkroom: Darkroom
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+                Text("Compare CPU FP64, CPU FP32 and GPU FP32 Dubois separation on the latest RAW. No pictures are changed or exported.")
+                    .font(.footnote).foregroundStyle(Color(white: 0.7))
+                if let name = darkroom.benchmarking {
+                    ProgressView("Benchmarking \(name).dng…")
+                } else if let shot = darkroom.shots.first {
+                    Text(verbatim: "\(shot.name).dng").font(.subheadline.monospaced())
+                    if darkroom.developing != nil || shot.status.isBusy {
+                        ProgressView("Waiting for the darkroom to finish…")
+                    } else {
+                        Button("Run benchmark") {
+                            Task { await darkroom.benchmarkSeparation(shot.name) }
+                        }
+                        .buttonStyle(.bordered)
+                    }
+                } else {
+                    Text("Take a picture first. There is no RAW on the roll.")
+                }
+                if let report = darkroom.benchmarkReport {
+                    Divider()
+                    ShareLink(item: report) { Label("Share report", systemImage: "square.and.arrow.up") }
+                    Text(verbatim: report).font(.caption.monospaced()).textSelection(.enabled)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(24)
+        }
+        .navigationTitle("Separation benchmark")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
 struct SettingsSheet: View {
     @Bindable var vm: CaptureViewModel
     @Environment(\.dismiss) private var dismiss
@@ -447,6 +484,11 @@ struct SettingsSheet: View {
                             .font(.caption).foregroundStyle(.gray)
                     }
                     finderDiagnostics
+                    if MimizanCore.separationBenchmarkEnabled() {
+                        NavigationLink("Separation benchmark") {
+                            SeparationBenchmark(darkroom: vm.darkroom)
+                        }
+                    }
 
                     Text("Full resolution").font(.headline).padding(.top, 16)
                     UnlockSection(entitlements: vm.darkroom.entitlements)

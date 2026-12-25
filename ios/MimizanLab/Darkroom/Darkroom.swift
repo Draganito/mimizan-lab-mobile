@@ -48,6 +48,9 @@ final class Darkroom {
     private(set) var current: Negative?
     /// What the worker is doing, for the capture screen.
     private(set) var developing: String?
+    /// Keep the last diagnostic available even if Settings was dismissed during the run.
+    private(set) var benchmarking: String?
+    private(set) var benchmarkReport: String?
 
     private var queue: [String] = []
     private var reviewAfterSave: Set<String> = []
@@ -253,6 +256,52 @@ final class Darkroom {
     }
 
     // MARK: the worker
+
+    /// Reserve the same worker as a development, without replacing the
+    /// negative, editing the shot or sending anything to the exporter.
+    func benchmarkSeparation(_ name: String) async {
+        guard MimizanCore.separationBenchmarkEnabled(), !running,
+              let shot = shots.first, shot.name == name, !shot.status.isBusy else { return }
+        let params = developParams(for: shot.meta, shot.settings)
+        let raw = cache.rawFile(name)
+        running = true
+        benchmarking = name
+        benchmarkReport = nil
+        defer {
+            benchmarking = nil
+            running = false
+            pump() // A shot may have arrived while the benchmark ran.
+        }
+        benchmarkReport = await worker.run {
+            let header = "\(raw.lastPathComponent)\n\(FinderMatchLog.deviceModel) · iOS \(FinderMatchLog.osVersion)"
+            guard FileManager.default.isReadableFile(atPath: raw.path) else {
+                return "\(header)\n\nThe RAW file is missing or unreadable."
+            }
+            let before = Darkroom.benchmarkConditions()
+            let result: String
+            do {
+                result = try MimizanCore.benchmarkSeparationFile(path: raw.path, params: params)
+            } catch {
+                result = "Benchmark failed: \(error.localizedDescription)"
+            }
+            let after = Darkroom.benchmarkConditions()
+            return "\(header)\nBefore: \(before)\nAfter: \(after)\n\n\(Format.prettyJson(result))"
+        }
+    }
+
+    nonisolated private static func benchmarkConditions() -> String {
+        let thermal: String
+        switch ProcessInfo.processInfo.thermalState {
+        case .nominal: thermal = "nominal"
+        case .fair: thermal = "fair"
+        case .serious: thermal = "serious"
+        case .critical: thermal = "critical"
+        @unknown default: thermal = "unknown"
+        }
+        let available = os_proc_available_memory()
+        let memory = available == 0 ? "memory unavailable" : "\(Format.bytes(Int64(available))) available to app"
+        return "thermal \(thermal) · \(memory)"
+    }
 
     /// One development at a time: the separation needs several hundred
     /// megabytes at 12 MP and a second one beside it is what gets an app

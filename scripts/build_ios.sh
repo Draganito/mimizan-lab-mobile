@@ -9,7 +9,7 @@
 # Linux (`--no-xcframework`), which is how it is cross-checked from the
 # desktop; only the xcframework step needs a Mac.
 #
-#   scripts/build_ios.sh [--debug] [--no-xcframework] [--device-only]
+#   scripts/build_ios.sh [--debug] [--no-xcframework] [--device-only] [--benchmark]
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")/.." && pwd)"
@@ -18,11 +18,13 @@ pkg="$here/ios/MimizanCore"
 profile=release
 xcframework=1
 simulator=1
+features=decode-files
 for arg in "$@"; do
     case "$arg" in
         --debug) profile=debug ;;
         --no-xcframework) xcframework=0 ;;
         --device-only) simulator=0 ;;
+        --benchmark) features=decode-files,separation-bench ;;
         *) echo "unknown option: $arg" >&2; exit 2 ;;
     esac
 done
@@ -34,7 +36,7 @@ if [ "$xcframework" = 1 ] && ! command -v xcodebuild >/dev/null; then
     exit 1
 fi
 
-cargo_flags=(--lib --features decode-files --crate-type staticlib)
+cargo_flags=(--lib --features "$features" --crate-type staticlib)
 if [ "$profile" = release ]; then cargo_flags+=(--release); fi
 
 echo "==> Rust ($profile): ${targets[*]}"
@@ -49,7 +51,7 @@ echo "==> Swift bindings"
 # Library mode reads the UniFFI metadata from a built library. A host
 # cdylib is the easiest to build everywhere; it carries the same metadata
 # as the iOS static libraries (same features).
-(cd "$crate" && cargo build --quiet --lib --features decode-files --release)
+(cd "$crate" && cargo build --quiet --lib --features "$features" --release)
 host_lib=""
 for f in "$crate/target/release/libmimizan_mobile.dylib" "$crate/target/release/libmimizan_mobile.so"; do
     if [ -f "$f" ]; then host_lib="$f"; break; fi

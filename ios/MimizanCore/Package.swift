@@ -22,6 +22,10 @@ let package = Package(
                 .linkedLibrary("resolv"),
                 .linkedFramework("CoreFoundation"),
                 .linkedFramework("Security"),
+                // wgpu's Metal backend in --benchmark builds.
+                .linkedFramework("Metal"),
+                .linkedFramework("QuartzCore"),
+                .linkedFramework("IOSurface"),
             ]
         ),
     ]
