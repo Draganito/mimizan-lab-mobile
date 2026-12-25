@@ -4,9 +4,7 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Paint
 import android.graphics.RectF
-import android.graphics.RenderEffect
-import android.graphics.RenderNode
-import android.graphics.Shader
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -14,8 +12,8 @@ import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -24,22 +22,23 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.outlined.BarChart
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.KeyboardArrowDown
+import androidx.compose.material.icons.outlined.KeyboardArrowUp
+import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -48,9 +47,9 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.key
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -58,9 +57,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.asImageBitmap
@@ -70,17 +67,14 @@ import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.zIndex
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import ch.bojovic.mimizanlab.engine.Darkroom
-import ch.bojovic.mimizanlab.engine.Filter
-import ch.bojovic.mimizanlab.engine.PlateFilters
-import ch.bojovic.mimizanlab.engine.Process
 import ch.bojovic.mimizanlab.engine.ShotStatus
 import ch.bojovic.mimizanlab.store.PeakMode
 import ch.bojovic.mimizanlab.store.Prefs
@@ -90,6 +84,8 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import org.json.JSONObject
+
+private enum class ReviewPanel { Filters, Peak }
 
 @Composable
 fun ReviewScreen(vm: ReviewViewModel, name: String, onBack: () -> Unit) {
@@ -106,7 +102,8 @@ fun ReviewScreen(vm: ReviewViewModel, name: String, onBack: () -> Unit) {
     val darkroom = Darkroom.get(LocalContext.current)
     val shots by darkroom.shots.collectAsStateWithLifecycle()
     val shot = shots.firstOrNull { it.name == name }
-    val plateFilters by darkroom.prefs.plateFilters.collectAsStateWithLifecycle()
+    val standingFilters by darkroom.prefs.plateFilters.collectAsStateWithLifecycle()
+    val plateFilters = shot?.settings?.plateFilters ?: standingFilters
     val standing by darkroom.prefs.demosaic.collectAsStateWithLifecycle()
     val held by darkroom.current.collectAsStateWithLifecycle()
     // The negative in memory was developed with the other reading. The old
@@ -116,38 +113,38 @@ fun ReviewScreen(vm: ReviewViewModel, name: String, onBack: () -> Unit) {
     val context = LocalContext.current
     var showInfo by remember { mutableStateOf(false) }
     var exportMenu by remember { mutableStateOf(false) }
-    var frostPx by remember { mutableStateOf(0) }
+    var panel by remember(name) { mutableStateOf<ReviewPanel?>(null) }
+    var showHistogram by remember(name) { mutableStateOf(false) }
+    BackHandler(panel != null && !showInfo) { panel = null }
 
-    Box(Modifier.fillMaxSize().background(Color.Black)) {
-        Box(
-            Modifier.align(Alignment.TopCenter).fillMaxWidth().height(132.dp).background(
-                Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.55f), Color.Transparent)),
-            ),
-        )
+    Column(Modifier.fillMaxSize().background(Color.Black)) {
         Row(
-            Modifier.align(Alignment.TopCenter).fillMaxWidth().statusBarsPadding().padding(horizontal = 4.dp),
+            Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") }
             Column(Modifier.weight(1f)) {
-                Text(name, style = MaterialTheme.typography.titleSmall, fontFamily = FontFamily.Monospace)
+                Text(name, style = MaterialTheme.typography.labelMedium, fontFamily = FontFamily.Monospace, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 val m = shot?.meta
                 if (m != null) {
                     Text(
                         "${m.lens} · ${Format.iso(m.iso)} · ${Format.shutter(m.exposureNs)}" +
                             (m.fNumber?.let { String.format(Locale.US, " · f/%.1f", it) } ?: ""),
-                        style = MaterialTheme.typography.bodySmall, color = Color.Gray,
+                        style = MaterialTheme.typography.labelSmall, color = Color.LightGray, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
-            IconButton(onClick = { showInfo = true }, enabled = s.info != null) { Icon(Icons.Default.Info, contentDescription = "Info") }
+            IconButton(onClick = { showHistogram = !showHistogram }, enabled = s.histogram.isNotEmpty() && !readingApart) {
+                Icon(Icons.Outlined.BarChart, "Histogram", tint = if (showHistogram) SettingInk else Color.LightGray)
+            }
+            IconButton(onClick = { showInfo = true }, enabled = s.info != null) { Icon(Icons.Outlined.Info, contentDescription = "Info") }
             IconButton(
                 onClick = { vm.shareIntent()?.let { context.startActivity(Intent.createChooser(it, "Share")) } },
                 enabled = s.lastExport != null || shot?.jpegUri != null,
-            ) { Icon(Icons.Default.Share, contentDescription = "Share") }
+            ) { Icon(Icons.Outlined.Share, contentDescription = "Share") }
         }
 
-        Box(Modifier.fillMaxSize().zIndex(-1f), contentAlignment = Alignment.Center) {
+        Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
             val pv = s.preview
             val info = s.info
             when {
@@ -159,68 +156,46 @@ fun ReviewScreen(vm: ReviewViewModel, name: String, onBack: () -> Unit) {
                     detail = s.detail,
                     onVisibleRegion = { x, y, w, h -> vm.requestDetail(x, y, w, h) },
                     onZoomedOut = vm::clearDetail,
-                    frostBottomPx = frostPx.toFloat(),
                     modifier = Modifier.fillMaxSize(),
                 )
                 s.needsDevelop -> DevelopPrompt(shot?.status, onDevelop = { vm.develop() })
                 else -> CircularProgressIndicator()
             }
-        }
-        if (s.busy || s.exporting != null) {
-            LinearProgressIndicator(
-                Modifier.align(Alignment.TopCenter).fillMaxWidth().statusBarsPadding().padding(top = 64.dp),
-            )
-        }
-        if (s.histogram.isNotEmpty() && !readingApart) {
-            Histogram(
-                bins = s.histogram,
-                rgb = s.histogramRgb,
-                modifier = Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(top = 72.dp, end = 8.dp).size(width = 128.dp, height = 48.dp),
-            )
+            if (s.busy || s.exporting != null) {
+                LinearProgressIndicator(Modifier.align(Alignment.TopCenter).fillMaxWidth().height(1.dp))
+            }
+            if (showHistogram && s.histogram.isNotEmpty() && !readingApart) {
+                Histogram(
+                    bins = s.histogram, rgb = s.histogramRgb,
+                    modifier = Modifier.align(Alignment.TopEnd).padding(12.dp).size(width = 128.dp, height = 48.dp),
+                )
+            }
         }
 
         if (s.info != null && !readingApart) {
-            Column(
-                Modifier
-                    .align(Alignment.BottomCenter)
-                    .fillMaxWidth()
-                    .background(Color(0x38000000))
-                    .drawBehind {
-                        drawLine(
-                            Color.White.copy(alpha = 0.14f),
-                            start = Offset(0f, 0.5f),
-                            end = Offset(size.width, 0.5f),
-                            strokeWidth = 1f,
-                        )
-                    }
-                    .onSizeChanged { frostPx = it.height },
-            ) {
+            Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp)) {
                 val plate = s.plate
-                Row(
-                    Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    FilterChip(
-                        selected = plate == null,
-                        onClick = { vm.setProcess(Process.MONO) },
-                        label = { Text("Mono") },
-                        colors = FilterChipDefaults.filterChipColors(selectedContainerColor = Color(0xFF3A3A3A)),
+                val peak = s.print.peak
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    ProcessBar(
+                        plate != null, s.filter, plateFilters, panel == ReviewPanel.Filters, vm::setProcess,
+                        onFilters = { panel = if (panel == ReviewPanel.Filters) null else ReviewPanel.Filters },
+                        modifier = Modifier.weight(1f),
                     )
-                    Spacer(Modifier.width(6.dp))
-                    FilterChip(
-                        selected = plate != null,
-                        onClick = { vm.setProcess(Process.PLATE) },
-                        label = { Text("Color") },
-                        colors = FilterChipDefaults.filterChipColors(selectedContainerColor = Color(0xFF4A3A2A)),
-                    )
-                    Spacer(Modifier.weight(1f))
+                    TextButton(onClick = { panel = if (panel == ReviewPanel.Peak) null else ReviewPanel.Peak }) {
+                        Text("Peak", color = if (panel == ReviewPanel.Peak) SettingInk else Color.White)
+                        Icon(if (panel == ReviewPanel.Peak) Icons.Outlined.KeyboardArrowUp else Icons.Outlined.KeyboardArrowDown,
+                            peak.mode.label, Modifier.size(16.dp))
+                    }
                     Box {
                         Button(
                             onClick = { exportMenu = true },
                             enabled = s.exporting == null,
+                            shape = RoundedCornerShape(3.dp),
+                            contentPadding = PaddingValues(horizontal = 14.dp),
                             colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color.Black),
                         ) {
-                            Text(s.exporting?.let { "Saving $it…" } ?: "Export")
+                            Text(if (s.exporting == null) "Export" else "Saving…", maxLines = 1)
                         }
                         DropdownMenu(expanded = exportMenu, onDismissRequest = { exportMenu = false }) {
                             val peak = if (s.print.peak.applied(s.peakMeasured).second > 0.0) ", peak" else ""
@@ -245,49 +220,36 @@ fun ReviewScreen(vm: ReviewViewModel, name: String, onBack: () -> Unit) {
                         }
                     }
                 }
-                Column(
-                    Modifier
-                        .heightIn(max = 300.dp)
-                        .verticalScroll(rememberScrollState())
-                        .navigationBarsPadding()
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    // The filter row and the strip, with room between them for a thumb.
-                    // key(name): the strip's double-tap memory is this frame's alone.
-                    key(s.name) {
-                        Column(verticalArrangement = Arrangement.spacedBy(FilterStripGap)) {
-                            if (plate == null) {
-                                MonoFilterStrip(selected = s.filter, onSelect = vm::setFilter)
-                            } else {
-                                PlateFilterStrip(
-                                    selected = plateFilters,
-                                    hasMatrix = s.info?.hasColourMatrix ?: false,
-                                    onSelect = vm::setPlateFilters,
+                // Keep the paper mounted: its double-tap memory belongs to this frame.
+                key(s.name) {
+                    when (panel) {
+                        ReviewPanel.Filters -> FilterBank(
+                            plate != null, s.filter, plateFilters, s.info?.hasColourMatrix == true,
+                            s.print.lamps, vm::setFilter, vm::setPlateFilters, vm::setLamps,
+                        )
+                        ReviewPanel.Peak -> Column(
+                            Modifier.heightIn(max = 180.dp).verticalScroll(rememberScrollState()).padding(bottom = 12.dp),
+                        ) {
+                            PeakRow(peak.mode, PeakMode.entries, onMode = vm::setPeakMode)
+                            if (peak.mode == PeakMode.CUSTOM) {
+                                val lim = Prefs.PEAK
+                                LabeledSlider(
+                                    label = String.format(Locale.US, "peak σ %.2f", peak.radius),
+                                    value = peak.radius.toFloat(),
+                                    onChange = { vm.setPeak(it.toDouble(), peak.amount) },
+                                    range = lim.radiusMin.toFloat()..lim.radiusMax.toFloat(),
+                                )
+                                LabeledSlider(
+                                    label = String.format(Locale.US, "peak ×%.2f", peak.amount),
+                                    value = peak.amount.toFloat(),
+                                    onChange = { vm.setPeak(peak.radius, it.toDouble()) },
+                                    range = 0f..lim.amountMax.toFloat(),
                                 )
                             }
-                            PaperStrip(s.print.grade.soft, s.print.grade.hard, plate = plate?.space, onBoth = vm::setGrade)
-                            // The plate's two lamps, this print's own.
-                            if (plate != null) LampStrip(s.print.lamps.red, s.print.lamps.blue, onBoth = vm::setLamps)
                         }
+                        null -> Unit
                     }
-                    val peak = s.print.peak
-                    PeakRow(peak.mode, PeakMode.entries, onMode = vm::setPeakMode)
-                    if (peak.mode == PeakMode.CUSTOM) {
-                        val lim = Prefs.PEAK
-                        LabeledSlider(
-                            label = String.format(Locale.US, "peak σ %.2f", peak.radius),
-                            value = peak.radius.toFloat(),
-                            onChange = { vm.setPeak(it.toDouble(), peak.amount) },
-                            range = lim.radiusMin.toFloat()..lim.radiusMax.toFloat(),
-                        )
-                        LabeledSlider(
-                            label = String.format(Locale.US, "peak ×%.2f", peak.amount),
-                            value = peak.amount.toFloat(),
-                            onChange = { vm.setPeak(peak.radius, it.toDouble()) },
-                            range = 0f..lim.amountMax.toFloat(),
-                        )
-                    }
+                    PaperStrip(s.print.grade.soft, s.print.grade.hard, plate = plate?.space, onBoth = vm::setGrade)
                 }
             }
         }
@@ -379,7 +341,6 @@ fun ZoomableNegative(
     detail: Detail?,
     onVisibleRegion: (x: Int, y: Int, w: Int, h: Int) -> Unit,
     onZoomedOut: () -> Unit,
-    frostBottomPx: Float = 0f,
     modifier: Modifier = Modifier,
 ) {
     var viewSize by remember { mutableStateOf(IntSize.Zero) }
@@ -387,11 +348,6 @@ fun ZoomableNegative(
     var offset by remember { mutableStateOf(Offset.Zero) }
     val img = remember(preview) { preview.asImageBitmap() }
     val detailPaint = remember { Paint(Paint.FILTER_BITMAP_FLAG) }
-    // The blur is set once; the node is only re-recorded per frame.
-    val frostNode = remember {
-        RenderNode("review-frost").apply { setRenderEffect(RenderEffect.createBlurEffect(24f, 24f, Shader.TileMode.CLAMP)) }
-    }
-    val frostPaint = remember { Paint(Paint.FILTER_BITMAP_FLAG) }
 
     // Fit the full picture into the view at scale 1.
     val fit = if (viewSize.width == 0) 1f else min(viewSize.width.toFloat() / fullWidth, viewSize.height.toFloat() / fullHeight)
@@ -413,8 +369,15 @@ fun ZoomableNegative(
 
     // Screen px per full-res pixel; above 1 the preview is softer than the negative.
     val pxPerFull = fit * scale
+    // Opening a tool changes the print area. Recenter a fitted image and
+    // keep a zoomed window inside its bounds before requesting more pixels.
     LaunchedEffect(scale, offset, viewSize, fullWidth, fullHeight) {
         if (viewSize.width == 0) return@LaunchedEffect
+        val bounded = clamp(offset, scale)
+        if (bounded != offset) {
+            offset = bounded
+            return@LaunchedEffect
+        }
         val previewPxPerFull = preview.width.toFloat() / fullWidth
         if (pxPerFull <= previewPxPerFull * 1.05f) {
             onZoomedOut()
@@ -434,7 +397,7 @@ fun ZoomableNegative(
         modifier
             .clipToBounds()
             .onSizeChanged { viewSize = it }
-            .pointerInput(fullWidth, fullHeight) {
+            .pointerInput(fullWidth, fullHeight, viewSize) {
                 detectTransformGestures { centroid, pan, zoom, _ ->
                     val newScale = (scale * zoom).coerceIn(1f, maxScale)
                     // Keep the point under the fingers fixed while zooming.
@@ -447,7 +410,7 @@ fun ZoomableNegative(
                     offset = clamp(o, newScale)
                 }
             }
-            .pointerInput(Unit) {
+            .pointerInput(viewSize) {
                 detectTapGestures(onDoubleTap = { p ->
                     if (scale > 1.01f) {
                         scale = 1f; offset = Offset.Zero
@@ -479,37 +442,6 @@ fun ZoomableNegative(
                         )
                     }
                 }
-            }
-        }
-        if (frostBottomPx > 1f && size.height > frostBottomPx) {
-            // The same picture, blurred, and only the strip under the panel:
-            // the panel's light black tint then reads as milky glass.
-            drawIntoCanvas { composeCanvas ->
-                val nc = composeCanvas.nativeCanvas
-                val w = size.width.toInt().coerceAtLeast(1)
-                val h = size.height.toInt().coerceAtLeast(1)
-                frostNode.setPosition(0, 0, w, h)
-                val rec = frostNode.beginRecording()
-                rec.save()
-                rec.translate(offset.x, offset.y)
-                rec.scale(scale, scale)
-                rec.drawBitmap(preview, null, RectF(base.x, base.y, base.x + fitW, base.y + fitH), frostPaint)
-                if (detail != null) {
-                    val d = detail
-                    val dx = base.x + d.x * fit
-                    val dy = base.y + d.y * fit
-                    rec.drawBitmap(
-                        d.bitmap, null,
-                        RectF(dx, dy, dx + d.bitmap.width * fit, dy + d.bitmap.height * fit),
-                        frostPaint,
-                    )
-                }
-                rec.restore()
-                frostNode.endRecording()
-                nc.save()
-                nc.clipRect(0f, size.height - frostBottomPx, size.width, size.height)
-                nc.drawRenderNode(frostNode)
-                nc.restore()
             }
         }
     }
