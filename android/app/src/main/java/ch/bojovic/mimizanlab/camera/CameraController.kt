@@ -49,7 +49,27 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 
 /** Still-capture flash. The viewfinder never lights it. */
-enum class FlashMode { Off, Auto, On }
+enum class FlashMode {
+    Off, Auto, On;
+
+    fun needsMetering(manual: Boolean, hasFlash: Boolean) = !manual && hasFlash && this != Off
+}
+
+/** Only count results from the flash trigger onward. A camera may skip
+ * PRECAPTURE entirely (e.g. Auto in daylight), or not report AE state. */
+internal class FlashMetering {
+    private var triggered = false
+
+    fun ready(tag: Any?, ae: Int?): Boolean {
+        if (tag === this) triggered = true
+        return triggered && when (ae) {
+            null, CaptureResult.CONTROL_AE_STATE_CONVERGED,
+            CaptureResult.CONTROL_AE_STATE_FLASH_REQUIRED,
+            CaptureResult.CONTROL_AE_STATE_LOCKED -> true
+            else -> false
+        }
+    }
+}
 
 /**
  * ISO and time set by hand, or both null for the automatics. There is
@@ -470,8 +490,9 @@ class CameraController(context: Context) {
             val still = dev.createCaptureRequest(CameraDevice.TEMPLATE_STILL_CAPTURE)
             still.addTarget(reader.surface)
             if (includePreview) previewSurface?.let { still.addTarget(it) }
-            applyControls(still, still = true, armFlash = flash != FlashMode.Off && lens?.hasFlash == true)
-            if (!exposure.manual && (flash == FlashMode.Off || lens?.hasFlash != true) && supports(CaptureRequest.CONTROL_AE_LOCK)) {
+            val armed = flash != FlashMode.Off && lens?.hasFlash == true
+            applyControls(still, still = true, armFlash = armed)
+            if (!exposure.manual && !armed && supports(CaptureRequest.CONTROL_AE_LOCK)) {
                 still.set(CaptureRequest.CONTROL_AE_LOCK, true)
             }
             session.capture(still.build(), object : CameraCaptureSession.CaptureCallback() {
@@ -509,26 +530,16 @@ class CameraController(context: Context) {
                 Log.w(TAG, "stale RAW frame discarded")
                 stale.close()
             }
-            if (!exposure.manual && flash != FlashMode.Off && lens.hasFlash) {
+            if (flash.needsMetering(exposure.manual, lens.hasFlash)) {
                 val trig = dev.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW)
                 trig.addTarget(previewSurface!!)
                 applyControls(trig, still = false, armFlash = true)
                 trig.set(CaptureRequest.CONTROL_AE_PRECAPTURE_TRIGGER, CameraMetadata.CONTROL_AE_PRECAPTURE_TRIGGER_START)
-                // Ignore preview results already in flight. Camera2 may skip
-                // PRECAPTURE entirely (e.g. Auto in daylight); a settled
-                // result from the trigger itself is then enough.
-                val tag = Any()
-                trig.setTag(tag)
-                var triggered = false
+                val meter = FlashMetering()
+                trig.setTag(meter)
                 withTimeoutOrNull(3000) {
                     results.onSubscription { s.capture(trig.build(), previewCallback, handler) }.first { r ->
-                        if (r.request.tag === tag) triggered = true
-                        triggered && when (r.get(CaptureResult.CONTROL_AE_STATE)) {
-                            null, CaptureResult.CONTROL_AE_STATE_CONVERGED,
-                            CaptureResult.CONTROL_AE_STATE_FLASH_REQUIRED,
-                            CaptureResult.CONTROL_AE_STATE_LOCKED -> true
-                            else -> false
-                        }
+                        meter.ready(r.request.tag, r.get(CaptureResult.CONTROL_AE_STATE))
                     }
                 }
             }
