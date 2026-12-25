@@ -128,6 +128,41 @@ class Darkroom private constructor(private val context: Context) {
     private val queueLock = Mutex()
     private val developLock = Mutex()
 
+    private val _benchmark = MutableStateFlow<SeparationBenchmark?>(null)
+    internal val benchmark = _benchmark.asStateFlow()
+
+    /** Keep the run alive across settings dismissals. Never queue a second tap behind the first. */
+    internal fun runSeparationBenchmark(name: String) {
+        val previous = _benchmark.value
+        if (previous?.running == true || !separationBenchmarkEnabled()) return
+        if (!_benchmark.compareAndSet(previous, SeparationBenchmark(name))) return
+        scope.launch {
+            val report = try {
+                compareSeparation(name)
+            } catch (t: Throwable) {
+                "Could not benchmark $name: ${t.message ?: t.javaClass.simpleName}"
+            }
+            _benchmark.value = SeparationBenchmark(name, report)
+        }
+    }
+
+    /** Share runNext's lock, not its queue, negative, print or export paths. */
+    private suspend fun compareSeparation(name: String): String {
+        if (!developLock.tryLock()) return "The darkroom is busy. Try again when it’s finished."
+        try {
+            val roll = shots.value
+            if (roll.rollBusy) return "The darkroom is busy. Try again when it’s finished."
+            val shot = roll.latestBenchmarkShot?.takeIf { it.name == name }
+                ?: return "The latest frame changed. Check the roll and try again."
+            val input = withContext(Dispatchers.IO) { cache.loadInput(name) }
+                ?: return "Could not read $name.dng from the album."
+            val params = paramsFor(shot.meta, shot.settings.copy(demosaic = Demosaic.SEPARATION))
+            return separationReport(context, name, input, params)
+        } finally {
+            developLock.unlock()
+        }
+    }
+
     /**
      * A developed frame plus the identity it belongs to, and Peak's radius
      * and amount as measured on it (null when the measurement failed).

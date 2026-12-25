@@ -6,7 +6,10 @@ import ch.bojovic.mimizanlab.store.Peak
 import ch.bojovic.mimizanlab.store.PeakMode
 import ch.bojovic.mimizanlab.store.Print
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class RollTest {
@@ -33,5 +36,22 @@ class RollTest {
         val stem = "MLM_20261225_120001"
         val shots = listOf(stem, "${stem}_2", "${stem}_10").map { shot(it, 1000) }
         assertEquals(shots.reversed(), mergeRoll(emptyList(), shots))
+    }
+
+    @Test fun benchmarkPicksNewestSavedFrameWithoutRequiringDevelopment() {
+        val failed = shot("failed", 3000).copy(status = ShotStatus.Failed("save failed"))
+        val latest = shot("latest", 2000)
+        val roll = listOf(failed, latest, shot("older", 1000))
+        assertFalse(roll.rollBusy)
+        assertSame(latest, roll.latestBenchmarkShot)
+        assertNull(listOf(failed).latestBenchmarkShot)
+        assertNull(emptyList<Shot>().latestBenchmarkShot)
+    }
+
+    @Test fun benchmarkWaitsForAnyFrameStillInFlight() {
+        val latest = shot("latest", 2000)
+        for (status in listOf(ShotStatus.Saving, ShotStatus.Queued, ShotStatus.Developing)) {
+            assertTrue(listOf(latest, shot("older", 1000).copy(status = status)).rollBusy)
+        }
     }
 }

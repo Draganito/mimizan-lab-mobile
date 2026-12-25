@@ -54,8 +54,10 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import ch.bojovic.mimizanlab.engine.ShotStatus
 import ch.bojovic.mimizanlab.engine.coreVersion
+import ch.bojovic.mimizanlab.engine.latestBenchmarkShot
+import ch.bojovic.mimizanlab.engine.rollBusy
+import ch.bojovic.mimizanlab.engine.separationBenchmarkEnabled
 import ch.bojovic.mimizanlab.engine.version
 import ch.bojovic.mimizanlab.engine.workerThreads
 import ch.bojovic.mimizanlab.store.PeakMode
@@ -275,18 +277,20 @@ fun CameraScreen(vm: CameraViewModel, onOpenShot: (String) -> Unit, onOpenRoll: 
                 }
                 Spacer(Modifier.height(16.dp))
                 Text("Storage", style = MaterialTheme.typography.titleMedium)
+                val rollBusy = shots.rollBusy
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text("Raw frames in Pictures/Mimizan Lab: ${shots.size} · ${Format.bytes(cacheBytes)}")
                         Text("Pictures in the gallery are not touched.", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
                     }
-                    val rollBusy = shots.any {
-                        it.status == ShotStatus.Saving || it.status == ShotStatus.Queued || it.status == ShotStatus.Developing
-                    }
                     TextButton(
                         onClick = { confirmDeleteAll = true },
                         enabled = shots.isNotEmpty() && !rollBusy,
                     ) { Text("Delete all") }
+                }
+                if (remember { separationBenchmarkEnabled() }) {
+                    Spacer(Modifier.height(16.dp))
+                    SeparationBenchmarkSection(vm.darkroom, shots.latestBenchmarkShot?.name, shooting || rollBusy)
                 }
                 Spacer(Modifier.height(16.dp))
                 Text(
