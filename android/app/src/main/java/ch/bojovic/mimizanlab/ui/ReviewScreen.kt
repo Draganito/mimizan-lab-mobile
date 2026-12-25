@@ -349,7 +349,8 @@ fun ZoomableNegative(
     val detailPaint = remember { Paint(Paint.FILTER_BITMAP_FLAG) }
 
     // Fit the full picture into the view at scale 1.
-    val fit = if (viewSize.width == 0) 1f else min(viewSize.width.toFloat() / fullWidth, viewSize.height.toFloat() / fullHeight)
+    fun fitFor(size: IntSize) = min(size.width.toFloat() / fullWidth, size.height.toFloat() / fullHeight)
+    val fit = if (viewSize == IntSize.Zero) 1f else fitFor(viewSize)
     val fitW = fullWidth * fit
     val fitH = fullHeight * fit
     val base = Offset((viewSize.width - fitW) / 2f, (viewSize.height - fitH) / 2f)
@@ -371,7 +372,7 @@ fun ZoomableNegative(
     // Opening a tool changes the print area. Recenter a fitted image and
     // keep a zoomed window inside its bounds before requesting more pixels.
     LaunchedEffect(scale, offset, viewSize, fullWidth, fullHeight) {
-        if (viewSize.width == 0) return@LaunchedEffect
+        if (viewSize.width == 0 || viewSize.height == 0) return@LaunchedEffect
         val bounded = clamp(offset, scale)
         if (bounded != offset) {
             offset = bounded
@@ -395,7 +396,21 @@ fun ZoomableNegative(
     Canvas(
         modifier
             .clipToBounds()
-            .onSizeChanged { viewSize = it }
+            .onSizeChanged { next ->
+                // A 1:1 Peak check must keep the same sensor pixels at
+                // the centre even if the open controls shrink the print.
+                val old = viewSize
+                val nextFit = fitFor(next)
+                if (scale > 1f && fitFor(old) > 0f && nextFit > 0f) {
+                    val zoom = (scale * fitFor(old) / nextFit).coerceIn(1f, max(1f, 2f / nextFit))
+                    offset += Offset(
+                        (next.width * (1f - zoom) - old.width * (1f - scale)) / 2f,
+                        (next.height * (1f - zoom) - old.height * (1f - scale)) / 2f,
+                    )
+                    scale = zoom
+                }
+                viewSize = next
+            }
             .pointerInput(fullWidth, fullHeight, viewSize) {
                 detectTransformGestures { centroid, pan, zoom, _ ->
                     val newScale = (scale * zoom).coerceIn(1f, maxScale)
