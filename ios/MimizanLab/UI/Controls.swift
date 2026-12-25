@@ -5,23 +5,31 @@ import MimizanCore
 import SwiftUI
 import UIKit
 
+extension Color {
+    static let settingInk = Color(red: 239 / 255, green: 64 / 255, blue: 53 / 255)
+}
+
 struct Chip: View {
     let label: String
     let selected: Bool
-    var tint: Color = Color(white: 0.23)
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
             Text(label)
-                .font(.footnote)
-                .padding(.horizontal, 10)
-                .padding(.vertical, 6)
-                .background(selected ? tint : Color(white: 0.1), in: Capsule())
-                .overlay(Capsule().stroke(selected ? Color.white.opacity(0.5) : Color.white.opacity(0.15), lineWidth: 1))
-                .foregroundStyle(.white)
+                .font(.footnote.weight(.medium))
+                .foregroundStyle(selected ? .white : Color(white: 0.65))
+                .padding(.horizontal, 8)
+                .frame(minWidth: 44, minHeight: 44)
+                .overlay(alignment: .bottom) {
+                    if selected {
+                        Rectangle().fill(Color.settingInk).frame(width: 16, height: 2).padding(.bottom, 6)
+                    }
+                }
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }
 
@@ -36,6 +44,8 @@ struct LabeledSlider: View {
                 .font(.caption.monospaced())
                 .frame(width: 96, alignment: .leading)
             Slider(value: $value, in: range)
+                .tint(.white)
+                .accessibilityLabel(label)
         }
     }
 }
@@ -92,15 +102,80 @@ struct PeakRow: View {
     }
 }
 
-/// Mono and Color (the plate process). The filters sit on their own row under this.
+/// The process and the filter are separate targets. The camera's own
+/// preview (including Quick shutter) only shows the process.
 struct ProcessChoice: View {
     let plate: Bool
+    let filter: String?
+    let expanded: Bool
     let onProcess: (Process) -> Void
+    let onFilters: () -> Void
 
     var body: some View {
-        HStack(spacing: 6) {
-            Chip(label: "Mono", selected: !plate) { onProcess(.mono) }
-            Chip(label: "Color", selected: plate, tint: Color(red: 0.29, green: 0.23, blue: 0.16)) { onProcess(.plate) }
+        HStack(spacing: 0) {
+            Button { onProcess(plate ? .mono : .plate) } label: {
+                HStack(spacing: 7) {
+                    Circle().fill(Color.settingInk).frame(width: 5, height: 5)
+                    Text(plate ? "COLOR" : "MONO").tracking(1.1)
+                }
+                .font(.system(size: 13, weight: .semibold))
+                .padding(.horizontal, 7)
+                .frame(height: 48)
+                .contentShape(Rectangle())
+            }
+            .accessibilityLabel(plate ? "Color" : "Mono")
+            .accessibilityHint(plate ? "Switch to Mono" : "Switch to Color")
+            .fixedSize()
+            if let filter {
+                Text("/").foregroundStyle(.gray).accessibilityHidden(true)
+                Button(action: onFilters) {
+                    HStack(spacing: 5) {
+                        Text(filter).lineLimit(1).minimumScaleFactor(0.7)
+                        Image(systemName: expanded ? "chevron.up" : "chevron.down")
+                            .font(.system(size: 10, weight: .semibold))
+                            .foregroundStyle(Color(white: 0.7))
+                    }
+                    .padding(.horizontal, 7)
+                    .frame(minWidth: 44, minHeight: 48)
+                    .contentShape(Rectangle())
+                }
+                .accessibilityLabel(plate ? "Filters and lamps" : "Filters")
+                .accessibilityValue("\(filter), \(expanded ? "expanded" : "collapsed")")
+            }
+        }
+        .font(.system(size: 14, weight: .medium))
+        .foregroundStyle(.white)
+        .buttonStyle(.plain)
+    }
+}
+
+/// Keep the double-tap memories here, outside the conditional rows, so
+/// closing the panel or switching process never discards a lamp setting.
+struct FilterPanel: View {
+    let expanded: Bool
+    let plate: Bool
+    let filter: Filter
+    let plateFilters: PlateFilters
+    let hasMatrix: Bool
+    let lamps: Lamps
+    let onFilter: (Filter) -> Void
+    let onPlateFilters: (PlateFilters) -> Void
+    let onLamps: (Double, Double) -> Void
+    @State private var rememberedRed: Double?
+    @State private var rememberedBlue: Double?
+
+    var body: some View {
+        if expanded {
+            VStack(spacing: FilterStrip.gap) {
+                if plate {
+                    FilterStrip.plate(selected: plateFilters, hasMatrix: hasMatrix, onSelect: onPlateFilters)
+                    LampStrip(red: lamps.red, blue: lamps.blue, onBoth: onLamps,
+                              rememberedRed: $rememberedRed, rememberedBlue: $rememberedBlue)
+                } else {
+                    FilterStrip.mono(selected: filter, onSelect: onFilter)
+                }
+            }
+            .padding(.bottom, FilterStrip.gap)
         }
     }
 }
@@ -262,12 +337,6 @@ struct FilterStrip: View {
     }
 }
 
-/// Settings, hand exposure and a paper off the base print are amber, so
-/// a dark finder reads as a setting, not a fault.
-extension Color {
-    static let settingInk = Color(red: 1, green: 0.72, blue: 0.3)
-}
-
 /// The paper as one strip. It is drawn from the core's own paper table
 /// (`paperLut` for the standing soft and hard exposures) over the scene,
 /// a zone to the stop, from five stops under the grey card to the clip
@@ -287,7 +356,7 @@ extension Color {
 /// is the base print; a second double tap on a strip already there
 /// brings the pair back. Behind it are the same two numbers as ever,
 /// soft and hard, and the print is the same. White at the base print,
-/// amber away from it. With a `plate` the slices are the greys the
+/// red away from it. With a `plate` the slices are the greys the
 /// colour picture shows: the paper as the plate's file holds it
 /// (`plateLut`, a plate in sRGB on the sRGB curve).
 struct PaperStrip: View {
@@ -354,8 +423,8 @@ struct PaperStrip: View {
                 mark.closeSubpath()
                 ctx.fill(mark, with: .color(off ? .settingInk : .white))
             }
-            .clipShape(RoundedRectangle(cornerRadius: 6))
-            .overlay(RoundedRectangle(cornerRadius: 6).stroke(off ? Color.settingInk : Color.white.opacity(0.35), lineWidth: off ? 2 : 1))
+            .clipShape(RoundedRectangle(cornerRadius: 2))
+            .overlay(RoundedRectangle(cornerRadius: 2).strokeBorder(Color.white.opacity(0.35), lineWidth: 1))
             .contentShape(Rectangle())
             .onTapGesture(count: 2) {
                 if off {
@@ -421,7 +490,7 @@ struct PaperStrip: View {
     }
 }
 
-/// The plate's two lamps as one row under the paper strip, the red one
+/// The plate's two lamps as one row above the paper strip, the red one
 /// in the left half and the blue one in the right, with room between
 /// them so a thumb meant for one does not start on the other. Each is a
 /// dark bar that says nothing, as on the desktop: the mark at the middle
@@ -437,12 +506,14 @@ struct PaperStrip: View {
 /// the handle follows more slowly than the finger and a twelfth of a
 /// stop is a clear move, not a tremble. The lamp stops on twelfths. A
 /// double tap is zero; a second one on a lamp already there brings it
-/// back. White at zero, amber away from it, like the paper strip. Twin
+/// back. White at zero, red away from it, like the paper strip. Twin
 /// of the Android `LampStrip`.
 struct LampStrip: View {
     let red: Double
     let blue: Double
     let onBoth: (Double, Double) -> Void
+    @Binding var rememberedRed: Double?
+    @Binding var rememberedBlue: Double?
 
     /// The room between the red and the blue bar.
     static let gap: CGFloat = 20
@@ -451,8 +522,8 @@ struct LampStrip: View {
         GeometryReader { g in
             let stopPx = max(g.size.width, 1) / CGFloat(Prefs.stopLimit)
             HStack(spacing: LampStrip.gap) {
-                LampBar(mark: "R", ink: FilterStrip.ink(.red25), value: red, stopPx: stopPx) { onBoth($0, blue) }
-                LampBar(mark: "B", ink: FilterStrip.ink(.blue47), value: blue, stopPx: stopPx) { onBoth(red, $0) }
+                LampBar(mark: "R", ink: FilterStrip.ink(.red25), value: red, stopPx: stopPx, remembered: $rememberedRed) { onBoth($0, blue) }
+                LampBar(mark: "B", ink: FilterStrip.ink(.blue47), value: blue, stopPx: stopPx, remembered: $rememberedBlue) { onBoth(red, $0) }
             }
         }
         .frame(height: LampBar.height)
@@ -465,10 +536,10 @@ private struct LampBar: View {
     let ink: Color
     let value: Double
     let stopPx: CGFloat
+    @Binding var remembered: Double?
     let onChange: (Double) -> Void
     /// The lamp as a drag began, and the side the finger left the dead zone on.
     @State private var origin: (value: Double, side: Double)?
-    @State private var remembered: Double?
 
     static let height: CGFloat = 32
     /// The dead zone: a finger that has moved less has not begun a drag.
@@ -497,8 +568,8 @@ private struct LampBar: View {
                 .foregroundStyle(ink)
                 .padding(.leading, 8)
         }
-        .clipShape(RoundedRectangle(cornerRadius: 6))
-        .overlay(RoundedRectangle(cornerRadius: 6).stroke(on ? Color.settingInk : Color.white.opacity(0.35), lineWidth: on ? 2 : 1))
+        .clipShape(RoundedRectangle(cornerRadius: 2))
+        .overlay(RoundedRectangle(cornerRadius: 2).strokeBorder(Color.white.opacity(0.35), lineWidth: 1))
         .frame(maxWidth: .infinity)
         .frame(height: LampBar.height)
         .contentShape(Rectangle())
@@ -537,7 +608,8 @@ struct ShutterButton: View {
         Circle()
             .fill(enabled ? Color.white : Color(white: 0.3))
             .padding(6)
-            .overlay(Circle().stroke(enabled ? Color.white : Color.gray, lineWidth: 3))
+            .background(Color.black, in: Circle())
+            .overlay(Circle().strokeBorder(enabled ? Color.white : Color.gray, lineWidth: 2))
             .frame(width: 76, height: 76)
             .contentShape(Circle())
             // One recognition on contact, no second action on release.

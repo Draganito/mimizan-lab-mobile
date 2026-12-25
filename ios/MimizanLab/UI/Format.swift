@@ -26,10 +26,9 @@ enum Format {
 
     static func stops(_ v: Double) -> String { String(format: "%+.2f", v) }
 
-    /// The line over the shutter: ISO and time as metered, `M` in front when they are set by hand.
+    /// The centered exposure readout doubles as the A/M switch.
     static func exposureLine(iso: Int?, seconds: Double?, manual: Bool) -> String {
-        let base = "\(iso.map(String.init) ?? "—")  ·  \(shutter(seconds: seconds ?? 0))"
-        return manual ? "M  \(base)" : base
+        "\(manual ? "M" : "A")   ISO \(iso.map(String.init) ?? "—")   \(shutter(seconds: seconds ?? 0))"
     }
 
     static func filterShort(_ f: Filter) -> String {

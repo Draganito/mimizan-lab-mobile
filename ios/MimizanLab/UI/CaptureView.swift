@@ -1,9 +1,7 @@
 // The viewfinder screen. On an Apple Log camera the picture is the paper,
 // with the paper strip under it for exposure and grade (as on Android);
 // elsewhere it is the camera's own preview, desaturated in
-// monochrome, untouched in colour. One line names the process and the
-// exposure, the shutter sits below. The print is made afterwards, in the
-// developer.
+// monochrome, untouched in colour. The controls sit outside the picture.
 import MimizanCore
 import SwiftUI
 
@@ -14,39 +12,13 @@ struct CaptureView: View {
 
     @Environment(\.scenePhase) private var scenePhase
     @State private var showSettings = false
+    private enum Panel { case filters, aids }
+    @State private var panel: Panel?
 
     var body: some View {
         let state = vm.state
-        let lens = vm.lens
-        let develop = vm.develop
-        let shots = vm.darkroom.shots
-        let exposure = vm.exposure
         VStack(spacing: 0) {
-            // The line above the finder: process, exposure, flash, A/M.
-            HStack(spacing: 16) {
-                Button(develop.isPlate ? "Color" : "Mono") {
-                    vm.setProcess(develop.isPlate ? .mono : .plate)
-                }
-                .font(.subheadline.weight(.semibold))
-                Spacer()
-                Text(Format.exposureLine(iso: state.iso, seconds: state.exposureSeconds, manual: exposure.manual))
-                    .font(.subheadline.monospaced())
-                    .foregroundStyle(exposure.manual ? Color.settingInk : .white)
-                if lens?.hasFlash == true {
-                    Button(action: vm.cycleFlash) {
-                        Image(systemName: state.flash == .off ? "bolt.slash" : state.flash == .auto ? "bolt.badge.automatic" : "bolt.fill")
-                            .foregroundStyle(state.flash == .off ? .gray : .white)
-                    }
-                }
-                Button(exposure.manual ? "M" : "A") {
-                    if exposure.manual { vm.setAuto() } else { vm.enterManual() }
-                }
-                .font(.subheadline.bold())
-                .foregroundStyle(exposure.manual ? Color.settingInk : .white)
-                .disabled(lens?.hasManualExposure != true)
-            }
-            .padding(.horizontal, 20)
-            .padding(.vertical, 8)
+            exposureBar
 
             // The finder fills the height the line, the grade and the
             // shutter leave, as wide as the picture's own aspect allows.
@@ -58,73 +30,15 @@ struct CaptureView: View {
                     finder(size: CGSize(width: w, height: h))
                 }
                 .frame(width: w, height: h)
+                .clipped()
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 // The iPad's interface turns a moment after the device does;
                 // the new size is the sign that it has.
                 .onChange(of: geo.size) { _, _ in vm.refreshOrientation() }
             }
 
-            // The standing paper under the finder, the pair that the
-            // paper finder, the automatic JPEG and a new frame start from,
-            // as one strip: a drag is the exposure, a spread the grade.
-            // Only where the finder is the paper and answers the gesture;
-            // elsewhere the paper is set in the developer, on the picture.
-            if state.paperFinder {
-                PaperStrip(soft: vm.prefs.soft, hard: vm.prefs.hard, plate: develop.isPlate ? develop.plateSpace : nil, onBoth: vm.setGrade)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 6)
-                // In Color the plate's two lamps, under the paper as on the
-                // desktop: red in the left half, blue in the right. The
-                // finder is the paper under them, so a move shows the colour.
-                if develop.isPlate {
-                    LampStrip(red: vm.prefs.lampRed, blue: vm.prefs.lampBlue, onBoth: vm.setLamps)
-                        .padding(.horizontal, 12)
-                        .padding(.top, FilterStrip.gap - 6)
-                        .padding(.bottom, 6)
-                }
-            }
-
-            // The hand's two sliders, only in M. In A the automatics expose
-            // and the paper is corrected in the developer, where the stops
-            // are real.
-            if exposure.manual, let l = lens, let isoRange = vm.isoRange, let exposureRange = vm.exposureRange {
-                manualSliders(l, isoRange: isoRange, exposureRange: exposureRange)
-            }
-
-            HStack {
-                let last = vm.shooting ? nil : shots.first
-                Button(action: vm.openLast) {
-                    ZStack {
-                        RoundedRectangle(cornerRadius: 6).fill(Color(white: 0.125))
-                        if let t = last?.thumbnail {
-                            Image(decorative: t, scale: 1).resizable().aspectRatio(contentMode: .fill)
-                                .clipShape(RoundedRectangle(cornerRadius: 6))
-                        }
-                        if vm.shooting {
-                            ProgressView().tint(.white)
-                        } else if let last {
-                            switch last.status {
-                            case .saving, .queued, .developing: ProgressView().tint(.white)
-                            case .failed: Text("!").bold().foregroundStyle(.red)
-                            default: EmptyView()
-                            }
-                        }
-                    }
-                    .frame(width: 56, height: 56)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Last shot")
-                .disabled(!vm.shooting && last == nil)
-                Spacer()
-                ShutterButton(enabled: vm.canShoot, action: vm.capture)
-                Spacer()
-                Button(action: onOpenRoll) {
-                    Text("\(shots.count)\nroll").multilineTextAlignment(.center).frame(width: 56)
-                }
-                .disabled(vm.shooting)
-            }
-            .padding(.horizontal, 24)
-            .padding(.vertical, 12)
+            finderControls
+            shutterBar
         }
         .background(Color.black.ignoresSafeArea())
         .foregroundStyle(.white)
@@ -132,6 +46,9 @@ struct CaptureView: View {
         .sheet(isPresented: $showSettings) { SettingsSheet(vm: vm) }
         .onAppear { vm.resume() }
         .onDisappear { vm.stop() }
+        .onChange(of: state.paperFinder) { _, available in
+            if !available && panel == .filters { panel = nil }
+        }
         .onChange(of: vm.pendingReview) { _, name in
             if let name {
                 onOpenShot(name)
@@ -145,6 +62,138 @@ struct CaptureView: View {
             default: break
             }
         }
+    }
+
+    private var exposureBar: some View {
+        let state = vm.state
+        let manual = vm.exposure.manual
+        return HStack(spacing: 0) {
+            Button { showSettings = true } label: {
+                Image(systemName: "gearshape")
+                    .frame(width: 52, height: 50).contentShape(Rectangle())
+            }
+            .accessibilityLabel("Settings")
+            Button {
+                panel = nil
+                if manual { vm.setAuto() } else { vm.enterManual() }
+            } label: {
+                Text(Format.exposureLine(iso: state.iso, seconds: state.exposureSeconds, manual: manual))
+                    .font(.system(size: 14, weight: .medium, design: .monospaced))
+                    .lineLimit(1).minimumScaleFactor(0.7)
+                    .frame(maxWidth: .infinity, minHeight: 50)
+                    .contentShape(Rectangle())
+            }
+            .accessibilityHint(manual ? "Switch to automatic exposure" : "Set ISO and shutter speed manually")
+            .disabled(vm.lens?.hasManualExposure != true)
+            Button(action: vm.cycleFlash) {
+                Image(systemName: state.flash == .off ? "bolt.slash" : state.flash == .auto ? "bolt.badge.automatic" : "bolt.fill")
+                    .foregroundStyle(state.flash == .off ? Color(white: 0.65) : .white)
+                    .frame(width: 52, height: 50).contentShape(Rectangle())
+            }
+            .accessibilityLabel("Flash")
+            .accessibilityValue(state.flash == .off ? "Off" : state.flash == .auto ? "Auto" : "On")
+            .disabled(vm.lens?.hasFlash != true)
+            .opacity(vm.lens?.hasFlash == true ? 1 : 0)
+        }
+        .buttonStyle(.plain)
+        .font(.system(size: 19))
+        .padding(.horizontal, 12)
+    }
+
+    private var finderControls: some View {
+        let dev = vm.develop
+        let paper = vm.state.paperFinder
+        let filter = dev.isPlate ? Format.plateFilters(dev.plateFilters) : Format.filterShort(dev.filter)
+        return VStack(spacing: 0) {
+            HStack(spacing: 0) {
+                Button(action: vm.nextLens) {
+                    Text(vm.lens.map { "\($0.equivalentMm) mm" } ?? "—")
+                        .font(.system(size: 13, weight: .medium).monospacedDigit())
+                        .frame(width: 56, height: 48).contentShape(Rectangle())
+                }
+                .accessibilityHint("Switch to the next lens")
+                .disabled(vm.lenses.count < 2 || vm.shooting)
+                Spacer(minLength: 0)
+                ProcessChoice(plate: dev.isPlate, filter: paper ? filter : nil,
+                              expanded: panel == .filters, onProcess: vm.setProcess) {
+                    panel = panel == .filters ? nil : .filters
+                }
+                Spacer(minLength: 0)
+                Button {
+                    panel = panel == .aids ? nil : .aids
+                } label: {
+                    Image(systemName: "viewfinder")
+                        .font(.system(size: 19))
+                        .frame(width: 56, height: 48).contentShape(Rectangle())
+                }
+                .accessibilityLabel("Viewfinder aids")
+                .accessibilityValue(panel == .aids ? "Expanded" : "Collapsed")
+            }
+            .buttonStyle(.plain)
+
+            // Other panels temporarily replace the sliders, never the manual exposure.
+            if panel == .aids {
+                HStack(spacing: 0) {
+                    Chip(label: "Grid", selected: vm.viewfinder.grid, action: vm.toggleGrid)
+                    Spacer()
+                    Chip(label: "Histogram", selected: vm.viewfinder.showHistogram, action: vm.toggleHistogram)
+                    Spacer()
+                    Chip(label: "Zebra", selected: vm.viewfinder.zebra, action: vm.toggleZebra)
+                }
+                .padding(.bottom, 6)
+            } else if panel == nil, vm.exposure.manual, let isoRange = vm.isoRange, let exposureRange = vm.exposureRange {
+                manualSliders(isoRange: isoRange, exposureRange: exposureRange)
+            }
+            if paper {
+                FilterPanel(expanded: panel == .filters, plate: dev.isPlate, filter: dev.filter,
+                            plateFilters: dev.plateFilters, hasMatrix: panel == .filters && dev.isPlate && vm.hasMatrix,
+                            lamps: vm.prefs.lamps, onFilter: vm.setFilter, onPlateFilters: vm.setPlateFilters, onLamps: vm.setLamps)
+                PaperStrip(soft: vm.prefs.soft, hard: vm.prefs.hard, plate: dev.isPlate ? dev.plateSpace : nil, onBoth: vm.setGrade)
+                    .padding(.bottom, 6)
+            }
+        }
+        .padding(.horizontal, 12)
+    }
+
+    private var shutterBar: some View {
+        let shots = vm.darkroom.shots
+        let last = vm.shooting ? nil : shots.first
+        return HStack {
+            Button(action: vm.openLast) {
+                ZStack {
+                    Color(white: 0.125)
+                    if let t = last?.thumbnail {
+                        Image(decorative: t, scale: 1).resizable().aspectRatio(contentMode: .fill)
+                    }
+                    if vm.shooting || last?.status.isBusy == true {
+                        ProgressView().tint(.white)
+                    } else if let last, case .failed = last.status {
+                        Text("!").bold().foregroundStyle(Color.settingInk)
+                    }
+                }
+                .frame(width: 52, height: 52)
+                .clipShape(RoundedRectangle(cornerRadius: 3))
+                .overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(.white.opacity(0.25), lineWidth: 1))
+            }
+            .accessibilityLabel("Last shot")
+            .disabled(!vm.shooting && last == nil)
+            Spacer()
+            ShutterButton(enabled: vm.canShoot, action: vm.capture)
+            Spacer()
+            Button(action: onOpenRoll) {
+                VStack(spacing: 5) {
+                    Image(systemName: "square.grid.2x2").font(.system(size: 21, weight: .light))
+                    Text("\(shots.count)").font(.caption.monospacedDigit())
+                }
+                .frame(width: 52, height: 52).contentShape(Rectangle())
+            }
+            .accessibilityLabel("Roll")
+            .accessibilityValue("\(shots.count) frames")
+            .disabled(vm.shooting)
+        }
+        .buttonStyle(.plain)
+        .padding(.horizontal, 24)
+        .padding(.vertical, 12)
     }
 
     @ViewBuilder
@@ -177,53 +226,17 @@ struct CaptureView: View {
             .stroke(Color.white.opacity(0.45), lineWidth: 1)
             .allowsHitTesting(false)
         }
-        if let f = state.focusPoint {
-            // The tap also meters here. Say so, and how to let go.
-            VStack(spacing: 2) {
-                RoundedRectangle(cornerRadius: 4)
-                    .stroke(state.adjustingFocus ? Color.white : Color(red: 0.73, green: 1, blue: 0.4), lineWidth: 1.5)
-                    .frame(width: 72, height: 72)
-                Text("focus · meter\nhold to clear")
-                    .font(.caption2)
-                    .multilineTextAlignment(.center)
-                    .foregroundStyle(.white.opacity(0.8))
-            }
-            .position(x: f.x * size.width, y: f.y * size.height + 16)
-            .allowsHitTesting(false)
+        if vm.viewfinder.showHistogram {
+            HistogramView(bins: state.histogram)
+                .frame(width: 120, height: 56)
+                .padding(8)
+                .onTapGesture { vm.toggleHistogram() }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
         }
-        // The finder's own controls sit along its lower edge, the picture
-        // above them clear: bottom left the lens, the histogram over it;
-        // bottom right the gear, a gap, and the three aids.
-        HStack(alignment: .bottom) {
-            VStack(alignment: .leading, spacing: 0) {
-                if vm.viewfinder.showHistogram {
-                    HistogramView(bins: state.histogram)
-                        .frame(width: 120, height: 56)
-                        .padding(8)
-                        .onTapGesture { vm.toggleHistogram() }
-                }
-                Button { vm.nextLens() } label: {
-                    Text(lensLabel)
-                        .font(.caption)
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 4)
-                }
-                .disabled(vm.lenses.count < 2 || vm.shooting)
-            }
-            .padding(pad ? 12 : 6)
-            Spacer()
-            VStack(spacing: pad ? 8 : 4) {
-                aid("gearshape", on: true) { showSettings = true }
-                    .padding(.bottom, pad ? 16 : 8)
-                aid("grid", on: vm.viewfinder.grid) { vm.toggleGrid() }
-                aid("chart.bar.xaxis", on: vm.viewfinder.showHistogram) { vm.toggleHistogram() }
-                aid("circle.lefthalf.filled", on: vm.viewfinder.zebra) { vm.toggleZebra() }
-            }
-            .padding(pad ? 12 : 6)
+        if let point = state.focusPoint {
+            FocusMark(point: point, size: size, adjusting: state.adjustingFocus)
+                .allowsHitTesting(false)
         }
-        .frame(maxHeight: .infinity, alignment: .bottom)
-        .foregroundStyle(.white)
-        .shadow(color: .black.opacity(0.55), radius: 2, y: 1)
         if state.capturing {
             Color.black.opacity(0.5).allowsHitTesting(false)
         }
@@ -239,26 +252,8 @@ struct CaptureView: View {
         }
     }
 
-    private var lensLabel: String {
-        vm.lens.map { "\($0.label)  \($0.equivalentMm) mm" } ?? ""
-    }
-
-    /// iPad targets are twice the phone's. A 32 pt symbol is too small to hit on the mini.
-    private var pad: Bool { UIDevice.current.userInterfaceIdiom == .pad }
-
-    private func aid(_ symbol: String, on: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Image(systemName: symbol)
-                .font(pad ? .title2 : .caption)
-                .frame(width: pad ? 64 : 32, height: pad ? 64 : 32)
-                .contentShape(Rectangle())
-                .foregroundStyle(on ? .white : .white.opacity(0.45))
-        }
-        .buttonStyle(.plain)
-    }
-
     /// ISO and time by hand, over the range of the format the still is taken in.
-    private func manualSliders(_ l: LensInfo, isoRange: ClosedRange<Double>, exposureRange: ClosedRange<Double>) -> some View {
+    private func manualSliders(isoRange: ClosedRange<Double>, exposureRange: ClosedRange<Double>) -> some View {
         let exposure = vm.exposure
         let iso = exposure.iso ?? isoRange.lowerBound
         let t = exposure.seconds ?? exposureRange.lowerBound
@@ -277,14 +272,47 @@ struct CaptureView: View {
                     set: { vm.setManual(iso: iso, seconds: Format.sliderToSeconds($0, lo: exposureRange.lowerBound, hi: exposureRange.upperBound)) }
                 )
             )
-            Text(l.hasFlash
-                ? "Manual: the finder shows this exposure. Auto flash does not fire; On fires once. A is the automatics."
-                : "Manual: the finder shows this exposure. A is the automatics.")
-                .font(.caption).foregroundStyle(.gray)
-                .frame(maxWidth: .infinity, alignment: .leading)
+            if vm.lens?.hasFlash == true && vm.state.flash == .auto {
+                Text("Auto flash is off in manual exposure.").font(.caption).foregroundStyle(.gray)
+            }
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 4)
+        .padding(.bottom, 12)
+    }
+}
+
+/// The bracket remains until the user clears the pin; only the hint fades.
+private struct FocusMark: View {
+    let point: CGPoint
+    let size: CGSize
+    let adjusting: Bool
+    @State private var showHint = false
+
+    var body: some View {
+        let x = point.x * size.width
+        let y = point.y * size.height
+        ZStack {
+            Path { path in
+                let radius: CGFloat = adjusting ? 32 : 26
+                for dx in [-radius, radius] {
+                    for dy in [-radius, radius] {
+                        path.move(to: CGPoint(x: x + dx * 0.65, y: y + dy))
+                        path.addLine(to: CGPoint(x: x + dx, y: y + dy))
+                        path.addLine(to: CGPoint(x: x + dx, y: y + dy * 0.65))
+                    }
+                }
+            }
+            .stroke(.white, lineWidth: 1.5)
+            Text("Focus · Meter   Hold to clear")
+                .font(.system(size: 11, weight: .medium))
+                .position(x: min(max(x, 78), size.width - 78), y: y + 54 > size.height ? y - 44 : y + 44)
+                .opacity(showHint ? 1 : 0)
+                .task(id: point) {
+                    showHint = true
+                    do { try await Task.sleep(for: .milliseconds(1500)) } catch { return }
+                    withAnimation(.easeOut(duration: 0.2)) { showHint = false }
+                }
+        }
+        .shadow(color: .black.opacity(0.85), radius: 1.5, y: 1)
     }
 }
 
@@ -338,6 +366,57 @@ struct SettingsSheet: View {
         return head + tail + (match.count > 0 ? "Each frame is a line in finder-match.json, below." : "")
     }
 
+    private var developmentHelp: some View {
+        let paper = vm.state.paperFinder
+        return DisclosureGroup("Development and gestures") {
+            VStack(alignment: .leading, spacing: 10) {
+                Text("Separation reads luminance and colour separately. AMaZE is faster. Changing the reading affects new frames and frames you develop again.")
+                Text(paper
+                    ? "JPEG saves a print and stays in the finder. Developer opens each shot. Raw keeps the frame on the roll for later."
+                    : "Developer opens each shot. Raw keeps the frame on the roll for later.")
+                Text(paper
+                    ? "The paper and lamps under the finder set the starting print for new frames and automatic JPEGs. Changes in the developer stay with that picture."
+                    : "Adjust the paper and lamps in the developer. Each frame starts at the base print with both lamps at zero.")
+                Text("Drag the paper strip left for a darker print or right for a lighter one. Spread two fingers for a softer grade or pinch for a harder one. Double-tap to reset, then double-tap again to restore.")
+                Text("Tap Mono or Color to switch process. Tap the filter name to reveal the filters and, in Color, the red and blue lamps. Drag a lamp to adjust it or double-tap to reset or restore.")
+                Text("Peak sharpens the 1:1 view and exports, not the finder. Auto measures each negative. Tap Peak in the developer to set a custom radius and amount for that picture.")
+            }
+            .font(.footnote)
+            .foregroundStyle(Color(white: 0.7))
+            .padding(.vertical, 8)
+        }
+    }
+
+    private var finderDiagnostics: some View {
+        DisclosureGroup("Camera diagnostics") {
+            VStack(alignment: .leading, spacing: 10) {
+                if vm.state.paperFinder {
+                    let match = vm.prefs.finderMatch
+                    HStack {
+                        Text("Paper finder · \(vm.state.finderFormat)")
+                        Spacer()
+                        Button("Reset") { vm.prefs.resetFinderMatch() }
+                            .disabled(match.count == 0)
+                            .accessibilityLabel("Reset exposure match")
+                    }
+                    Text(SettingsSheet.matchLine(match, lens: vm.lens?.label))
+                } else if !vm.prefs.quickShutter {
+                    Text("The paper finder needs Apple Log and a Bayer RAW still from the same camera: an iPhone 15 Pro or a later Pro.")
+                }
+                Text(vm.state.finderNote.isEmpty ? "Opening the camera…" : vm.state.finderNote)
+                Text(vm.state.formatsFile.isEmpty ? "formats.json not written yet." : vm.state.formatsFile)
+                ShareLink(item: FormatDump.url) { Label("formats.json", systemImage: "square.and.arrow.up") }
+                    .disabled(!FormatDump.exists)
+                ShareLink(item: FinderMatchLog.url) { Label("finder-match.json", systemImage: "square.and.arrow.up") }
+                    .disabled(!FinderMatchLog.exists)
+            }
+            .font(.footnote)
+            .foregroundStyle(Color(white: 0.7))
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.vertical, 8)
+        }
+    }
+
     var body: some View {
         let shots = vm.darkroom.shots
         let paperFinder = vm.state.paperFinder
@@ -346,69 +425,28 @@ struct SettingsSheet: View {
                 VStack(alignment: .leading, spacing: 8) {
                     Text("Development").font(.headline)
                     DemosaicRow(mode: vm.prefs.demosaic, onMode: vm.setDemosaic)
-                    Text("How a new frame is made, and a frame developed again from the roll. Separation is the start: luminance and colour are read apart, with the default bands. AMaZE can be switched on, and it is faster. The grade, the filters and the paper stay either way. A picture already developed stays until it is developed again.")
-                        .font(.caption).foregroundStyle(.gray)
-                    Text(paperFinder
-                        ? "The standing paper is under the finder. The slider is the grade: hard light against soft, in stops; zero is the paper's grade 2, left is softer, right harder. The strip is the exposure: left prints darker, right lighter; double-tap it for the base print. The viewfinder, the automatic JPEG and a new frame start there. In the developer the grade is the picture's own and stays with it. In Color the two bars under the strip are the red and the blue lamp of the print: a drag gives that colour more light or less, a double tap is zero. They stand like the paper, and in the developer they are the picture's own."
-                        : "On this device the finder is the camera's picture, so the paper is set in the developer, on each picture, where it shows at once: the slider is the grade, the strip the exposure, a double tap the base print. In Color the two bars under the strip are the red and the blue lamp of the print: a drag gives that colour more light or less, a double tap is zero. A new frame starts at the base print with both lamps at zero.")
-                        .font(.caption).foregroundStyle(.gray)
-                    // The standing Peak only matters where a print leaves without
-                    // the developer: the automatic JPEG. Elsewhere every frame
-                    // starts at Auto and the developer sets Off or Custom on it.
                     if paperFinder {
                         PeakRow(mode: vm.prefs.peakMode, modes: PeakMode.standing, onMode: vm.setPeakMode)
-                        Text("The standing Peak: the automatic JPEG, and where a new frame starts. Auto measures each negative. A hand pair is set in the developer and stays with that picture. The viewfinder does not show Peak.")
-                            .font(.caption).foregroundStyle(.gray)
                     }
                     ShotRow(mode: vm.shotMode, modes: vm.shotModes, onMode: vm.setShotMode)
-                    Text(paperFinder
-                        ? "JPEG writes the picture and stays here. Developer opens it. Raw keeps the frame for later, and the picture waits for Export."
-                        : "Developer opens the picture. Raw keeps the frame for later, and the picture waits for Export.")
-                        .font(.caption).foregroundStyle(.gray)
-                    Text("Color space").font(.subheadline).padding(.top, 8)
                     HStack(spacing: 6) {
+                        Text("Color space")
+                        Spacer(minLength: 8)
                         ForEach(PlateSpace.all, id: \.self) { sp in
                             Chip(label: Format.plateSpace(sp), selected: vm.prefs.plateSpace == sp) { vm.setPlateSpace(sp) }
                         }
                     }
+                    developmentHelp
 
                     Text("Viewfinder").font(.headline).padding(.top, 16)
                     if vm.state.swapsForStill || vm.prefs.quickShutter {
                         Toggle("Quick shutter", isOn: Binding(get: { vm.prefs.quickShutter }, set: vm.setQuickShutter))
+                            .tint(Color(white: 0.55))
                             .disabled(vm.shooting)
-                        Text("Keeps Bayer RAW ready without switching formats at the shutter. The finder shows the camera’s picture. Use Raw to stay in the finder or Developer to open each frame. Turn off for the paper finder and automatic JPEG.")
+                        Text("Keeps Bayer RAW ready to shoot. Turn off for the paper finder and automatic JPEG.")
                             .font(.caption).foregroundStyle(.gray)
                     }
-                    if paperFinder {
-                        let match = vm.prefs.finderMatch
-                        let here = vm.lens?.label
-                        HStack {
-                            VStack(alignment: .leading) {
-                                Text("The paper, from the \(vm.state.finderFormat) stream.")
-                                Text(SettingsSheet.matchLine(match, lens: here))
-                                    .font(.caption).foregroundStyle(.gray)
-                            }
-                            Spacer()
-                            Button("Reset") { vm.prefs.resetFinderMatch() }.disabled(match.count == 0)
-                        }
-                    } else if !vm.prefs.quickShutter {
-                        Text("The camera's picture. The paper needs Apple Log and a Bayer RAW still from the same camera: an iPhone 15 Pro or a later Pro.")
-                            .font(.caption).foregroundStyle(.gray)
-                    }
-                    // The step that decided it, in the words a tester can
-                    // photograph, and the two files to send, shared from
-                    // here so nobody has to find them in Files.
-                    Text(vm.state.finderNote.isEmpty ? "Opening the camera…" : vm.state.finderNote)
-                        .font(.caption).foregroundStyle(.gray)
-                    Text(vm.state.formatsFile.isEmpty ? "formats.json not written yet." : vm.state.formatsFile)
-                        .font(.caption).foregroundStyle(.gray)
-                    HStack(spacing: 16) {
-                        ShareLink(item: FormatDump.url) { Label("formats.json", systemImage: "square.and.arrow.up") }
-                            .disabled(!FormatDump.exists)
-                        ShareLink(item: FinderMatchLog.url) { Label("finder-match.json", systemImage: "square.and.arrow.up") }
-                            .disabled(!FinderMatchLog.exists)
-                    }
-                    .font(.subheadline)
+                    finderDiagnostics
 
                     Text("Full resolution").font(.headline).padding(.top, 16)
                     UnlockSection(entitlements: vm.darkroom.entitlements)
@@ -432,15 +470,20 @@ struct SettingsSheet: View {
                     // The libraries of others this app links, each under its
                     // own licence. The line above is the app's own and says
                     // nothing about them; these say nothing about the app.
-                    Text("Third-party software").font(.headline).padding(.top, 16)
-                    Text("This app uses [rawler](https://github.com/dnglab/dnglab), a RAW decoding library by Daniel Vogelbacher and Pedro Côrte-Real. rawler and its use are covered by the GNU Lesser General Public License, version 2.1; its source is at the link.")
-                        .font(.caption).foregroundStyle(.gray)
-                    NavigationLink("GNU Lesser General Public License 2.1") {
-                        LicenseText(title: "LGPL 2.1", resource: "LGPL-2.1")
+                    DisclosureGroup("Third-party software") {
+                        VStack(alignment: .leading, spacing: 10) {
+                            Text("This app uses [rawler](https://github.com/dnglab/dnglab), a RAW decoding library by Daniel Vogelbacher and Pedro Côrte-Real. rawler and its use are covered by the GNU Lesser General Public License, version 2.1; its source is at the link.")
+                                .font(.caption).foregroundStyle(.gray)
+                            NavigationLink("GNU Lesser General Public License 2.1") {
+                                LicenseText(title: "LGPL 2.1", resource: "LGPL-2.1")
+                            }
+                            .font(.subheadline)
+                            Text("The bindings between Swift and the core are generated by [UniFFI](https://github.com/mozilla/uniffi-rs) from Mozilla, under the [Mozilla Public License 2.0](https://www.mozilla.org/MPL/2.0/); its source is at the link.")
+                                .font(.caption).foregroundStyle(.gray)
+                        }
+                        .padding(.vertical, 8)
                     }
-                    .font(.subheadline)
-                    Text("The bindings between Swift and the core are generated by [UniFFI](https://github.com/mozilla/uniffi-rs) from Mozilla, under the [Mozilla Public License 2.0](https://www.mozilla.org/MPL/2.0/); its source is at the link.")
-                        .font(.caption).foregroundStyle(.gray)
+                    .padding(.top, 16)
                 }
                 .padding(.horizontal, 24)
                 .padding(.vertical, 8)
@@ -456,5 +499,6 @@ struct SettingsSheet: View {
                 Text("Deletes every DNG in Files › Mimizan Lab (\(Format.bytes(vm.darkroom.cacheBytes))). Exported pictures stay.")
             }
         }
+        .tint(.white)
     }
 }

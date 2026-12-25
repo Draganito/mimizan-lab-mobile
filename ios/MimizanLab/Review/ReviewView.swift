@@ -1,6 +1,4 @@
-// The review screen: the print fitted to the whole screen, and the
-// paper, Peak and the mix on a milky panel over it. Mirrors
-// `ReviewScreen.kt`.
+// Review: the print fits above the same controls as the paper finder.
 import MimizanCore
 import SwiftUI
 
@@ -8,8 +6,9 @@ struct ReviewView: View {
     let name: String
     @State private var vm = ReviewViewModel()
     @State private var showInfo = false
-    /// Height of the controls, so the panel wraps them and only scrolls past this cap.
-    @State private var panelHeight: CGFloat = 0
+    @AppStorage("review_histogram") private var showHistogram = false
+    private enum Panel { case filters, peak }
+    @State private var panel: Panel?
 
     var body: some View {
         let shot = vm.shot
@@ -17,7 +16,7 @@ struct ReviewView: View {
         // The negative in memory was developed with the other reading. The
         // old picture stays off the screen; Develop again is the whole of it.
         let readingApart = vm.darkroom.current?.name == name && vm.darkroom.current?.settings.demosaic != prefs.demosaic
-        ZStack(alignment: .bottom) {
+        VStack(spacing: 0) {
             ZStack {
                 if readingApart {
                     ReadingPrompt(status: shot?.status) { vm.develop() }
@@ -35,54 +34,36 @@ struct ReviewView: View {
                 if vm.busy || vm.exporting != nil {
                     VStack { ProgressView().progressViewStyle(.linear).tint(.white); Spacer() }
                 }
-                if !readingApart && !vm.histogram.isEmpty {
-                    VStack {
-                        HStack {
-                            Spacer()
-                            HistogramView(bins: vm.histogram, rgb: vm.histogramRgb).frame(width: 128, height: 48).padding(8)
-                        }
-                        Spacer()
-                    }
+                if showHistogram && !readingApart && !vm.histogram.isEmpty {
+                    HistogramView(bins: vm.histogram, rgb: vm.histogramRgb)
+                        .frame(width: 128, height: 48).padding(8)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+                        .allowsHitTesting(false)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .ignoresSafeArea()
 
             if vm.info != nil && !readingApart {
+                let grade = vm.print.grade
+                let plateFilters = shot?.settings.plateFilters ?? prefs.plateFilters
                 VStack(spacing: 0) {
-                    panelHeader
-                    ScrollView {
-                        controls(prefs: prefs)
-                            .padding(.horizontal, 12)
-                            .padding(.top, 4)
-                            .padding(.bottom, 10)
-                            .background {
-                                GeometryReader { g in
-                                    Color.clear.preference(key: PanelHeightKey.self, value: g.size.height)
-                                }
-                            }
-                    }
-                    .scrollIndicators(.hidden)
-                    .frame(height: panelHeight > 0 ? min(panelHeight, 300) : 240)
+                    panelHeader(plateFilters: plateFilters)
+                    FilterPanel(expanded: panel == .filters, plate: vm.plate != nil, filter: vm.filter,
+                                plateFilters: plateFilters, hasMatrix: vm.info?.hasColourMatrix ?? false,
+                                lamps: vm.print.lamps, onFilter: vm.setFilter, onPlateFilters: vm.setPlateFilters, onLamps: vm.setLamps)
+                    if panel == .peak { peakControls }
+                    PaperStrip(soft: grade.soft, hard: grade.hard, plate: vm.plate?.space, onBoth: vm.setGrade)
                 }
-                .background {
-                    ZStack {
-                        Rectangle().fill(.ultraThinMaterial)
-                        Color.black.opacity(0.22)
-                    }
-                }
-                .overlay(alignment: .top) {
-                    Rectangle().fill(Color.white.opacity(0.14)).frame(height: 0.5)
-                }
+                .padding(.horizontal, 12)
+                .padding(.bottom, 10)
             }
         }
-        .onPreferenceChange(PanelHeightKey.self) { panelHeight = $0 }
         .background(Color.black.ignoresSafeArea())
         .foregroundStyle(.white)
         .navigationTitle(name)
         .navigationBarTitleDisplayMode(.inline)
         .toolbarColorScheme(.dark, for: .navigationBar)
-        .toolbarBackground(.ultraThinMaterial, for: .navigationBar)
+        .toolbarBackground(Color.black, for: .navigationBar)
         .toolbarBackground(.visible, for: .navigationBar)
         .toolbar {
             ToolbarItem(placement: .principal) {
@@ -93,8 +74,15 @@ struct ReviewView: View {
                             .font(.caption2).foregroundStyle(.gray)
                     }
                 }
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
             }
             ToolbarItemGroup(placement: .topBarTrailing) {
+                Button { showHistogram.toggle() } label: {
+                    Image(systemName: showHistogram ? "chart.bar.fill" : "chart.bar")
+                }
+                .accessibilityLabel(showHistogram ? "Hide histogram" : "Show histogram")
+                .disabled(readingApart || vm.histogram.isEmpty)
                 Button { showInfo = true } label: { Image(systemName: "info.circle") }.disabled(vm.info == nil)
                 if let u = vm.shareURL {
                     ShareLink(item: u) { Image(systemName: "square.and.arrow.up") }
@@ -116,20 +104,37 @@ struct ReviewView: View {
             }
         }
         .sheet(isPresented: $vm.unlockRequested) { UnlockSheet(entitlements: vm.darkroom.entitlements) }
-        .toast($vm.message, tint: Color(red: 0.12, green: 0.19, blue: 0.12))
+        .toast($vm.message, tint: Color(white: 0.16))
         .task(id: name) { vm.open(name) }
     }
 
-    /// Mono and Color on the left, Export fixed on the right.
-    private var panelHeader: some View {
-        HStack(alignment: .center, spacing: 12) {
-            ProcessChoice(plate: vm.plate != nil, onProcess: vm.setProcess)
-            Spacer(minLength: 8)
+    /// Export stays beside the process even when a panel is open.
+    private func panelHeader(plateFilters: PlateFilters) -> some View {
+        let plate = vm.plate != nil
+        let filter = plate ? Format.plateFilters(plateFilters) : Format.filterShort(vm.filter)
+        return HStack(spacing: 0) {
+            Button {
+                panel = panel == .peak ? nil : .peak
+            } label: {
+                Text("Peak")
+                    .font(.system(size: 14, weight: .medium))
+                    .frame(width: 56, height: 48)
+                    .overlay(alignment: .bottom) {
+                        if panel == .peak {
+                            Rectangle().fill(Color.settingInk).frame(width: 16, height: 2).padding(.bottom, 6)
+                        }
+                    }
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityValue("\(vm.print.peak.mode.label), \(panel == .peak ? "expanded" : "collapsed")")
+            Spacer(minLength: 0)
+            ProcessChoice(plate: plate, filter: filter, expanded: panel == .filters, onProcess: vm.setProcess) {
+                panel = panel == .filters ? nil : .filters
+            }
+            Spacer(minLength: 0)
             exportButton
         }
-        .padding(.horizontal, 12)
-        .padding(.top, 12)
-        .padding(.bottom, 4)
     }
 
     private var exportButton: some View {
@@ -146,36 +151,21 @@ struct ReviewView: View {
             Button { vm.exportNegative() } label: { if full { Text(negative) } else { Label(negative, systemImage: "lock") } }
             Button("DNG (already in Files)") { vm.exportDng() }
         } label: {
-            Text(vm.exporting.map { "Saving \($0)…" } ?? "Export")
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(.black)
-                .padding(.horizontal, 18)
-                .padding(.vertical, 9)
-                .background(Color.white, in: Capsule())
+            Text(vm.exporting == nil ? "Export" : "Saving…")
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(.white)
+                .lineLimit(1).minimumScaleFactor(0.8)
+                .frame(width: 56, height: 48)
+                .contentShape(Rectangle())
         }
+        .menuIndicator(.hidden)
         .disabled(vm.exporting != nil)
         .opacity(vm.exporting == nil ? 1 : 0.55)
     }
 
-    @ViewBuilder
-    private func controls(prefs: Prefs) -> some View {
-        let plate = vm.plate
-        VStack(alignment: .leading, spacing: 12) {
-            let grade = vm.print.grade
-            let peak = vm.print.peak
-            // The filter row and the strip, with room between them for a thumb.
-            VStack(alignment: .leading, spacing: FilterStrip.gap) {
-                if plate == nil {
-                    FilterStrip.mono(selected: vm.filter, onSelect: vm.setFilter)
-                } else {
-                    FilterStrip.plate(selected: prefs.plateFilters, hasMatrix: vm.info?.hasColourMatrix ?? false, onSelect: vm.setPlateFilters)
-                }
-                PaperStrip(soft: grade.soft, hard: grade.hard, plate: plate?.space, onBoth: vm.setGrade)
-                // The plate's two lamps, this print's own.
-                if plate != nil {
-                    LampStrip(red: vm.print.lamps.red, blue: vm.print.lamps.blue, onBoth: vm.setLamps)
-                }
-            }
+    private var peakControls: some View {
+        let peak = vm.print.peak
+        return VStack(spacing: 4) {
             PeakRow(mode: peak.mode, modes: PeakMode.allCases, onMode: vm.setPeakMode)
             if peak.mode == .custom {
                 let lim = Prefs.peakLimits
@@ -183,12 +173,8 @@ struct ReviewView: View {
                 LabeledSlider(label: String(format: "peak ×%.2f", peak.amount), value: Binding(get: { peak.amount }, set: { vm.setPeak(radius: peak.radius, amount: $0) }), range: 0...lim.amountMax)
             }
         }
+        .padding(.bottom, 12)
     }
-}
-
-private struct PanelHeightKey: PreferenceKey {
-    static var defaultValue: CGFloat = 0
-    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
 }
 
 /// The standing reading and this negative disagree. Black ground, the
@@ -336,7 +322,23 @@ struct ZoomableNegative: View {
                 dragOrigin = nil
                 dragBias = .zero
             }
-            .onChange(of: ZoomKey(scale: scale, offset: offset, view: view)) { _, _ in
+            .onChange(of: ZoomKey(scale: scale, offset: offset, view: view)) { old, _ in
+                // Opening a panel resizes the print. Keep the same detail
+                // centred, especially when checking Peak at 1:1.
+                if old.view != view, scale > 1, fit > 0 {
+                    let oldFit = min(old.view.width / CGFloat(fullWidth), old.view.height / CGFloat(fullHeight))
+                    let zoom = min(maxScale, max(1, old.scale * oldFit / fit))
+                    let origin = CGPoint(
+                        x: old.offset.x + (view.width * (1 - zoom) - old.view.width * (1 - old.scale)) / 2,
+                        y: old.offset.y + (view.height * (1 - zoom) - old.view.height * (1 - old.scale)) / 2
+                    )
+                    let next = clamp(origin, zoom, view: view, fitW: fitW, fitH: fitH, base: base)
+                    if next != offset || zoom != scale {
+                        offset = next
+                        scale = zoom
+                        return // Report the updated ZoomKey on the next pass.
+                    }
+                }
                 report(view: view, fit: fit, base: base)
             }
             .onAppear { gestureScale = 1; pinching = false; dragOrigin = nil; dragBias = .zero }
