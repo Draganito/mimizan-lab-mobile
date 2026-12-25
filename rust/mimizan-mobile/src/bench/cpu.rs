@@ -169,8 +169,8 @@ fn strip(
     sample: impl Fn(usize, f32) -> f32,
 ) {
     let width = dst.len();
-    let mut blocks = dst.chunks_exact_mut(LANES);
-    for (block, out) in blocks.by_ref().enumerate() {
+    let (blocks, tail) = dst.as_chunks_mut::<LANES>();
+    for (block, out) in blocks.iter_mut().enumerate() {
         let x = block * LANES;
         let mut acc = [0.0; LANES];
         for (offset, k) in taps.clone() {
@@ -179,9 +179,8 @@ fn strip(
                 acc[j] += k * sample(x + j, s[j]);
             }
         }
-        out.copy_from_slice(&acc);
+        *out = acc;
     }
-    let tail = blocks.into_remainder();
     if !tail.is_empty() {
         let x = width - tail.len();
         tail.fill(0.0);
