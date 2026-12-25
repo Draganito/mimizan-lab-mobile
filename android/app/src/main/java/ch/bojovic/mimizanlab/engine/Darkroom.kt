@@ -18,6 +18,7 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -86,6 +87,15 @@ data class Shot(
     val thumbnail: Bitmap? = null,
 )
 
+/** Index files may be recreated in any order. Keep the live record if
+ * a frame was shot while the album was being scanned. Imported DNGs
+ * only have whole seconds, then the sequence in MLM_date_time_2 wins. */
+internal fun mergeRoll(live: List<Shot>, restored: List<Shot>): List<Shot> =
+    (live + restored).distinctBy { it.name }.sortedWith(
+        compareByDescending<Shot> { it.meta.capturedAtEpochMs }
+            .thenByDescending { it.name.split('_').getOrNull(3)?.toIntOrNull() ?: 1 },
+    )
+
 /**
  * Process-wide state of the roll: what was shot, what is developed and the
  * one [Developed] negative that is kept in memory (the rest can be developed
@@ -114,6 +124,7 @@ class Darkroom private constructor(private val context: Context) {
     val current: StateFlow<Negative?> = _current.asStateFlow()
 
     private val queue = ArrayDeque<String>()
+    private val intakeLock = Mutex()
     private val queueLock = Mutex()
     private val developLock = Mutex()
 
@@ -150,8 +161,7 @@ class Darkroom private constructor(private val context: Context) {
                 )
             }
         }
-        // A frame shot in the first moment of this run is already listed.
-        if (restored.isNotEmpty()) _shots.update { list -> restored.filter { r -> list.none { it.name == r.name } } + list }
+        if (restored.isNotEmpty()) _shots.update { mergeRoll(it, restored) }
         refreshCacheSize()
     }
 
@@ -171,19 +181,38 @@ class Darkroom private constructor(private val context: Context) {
             while (name in taken || cache.has(name)) name = "${base}_${n++}"
             listOf(Shot(name, meta, settings, print, ShotStatus.Saving)) + list
         }
-        scope.launch(Dispatchers.IO) {
-            try {
-                cache.put(name, capture.pixels, meta, print, settings)
-            } catch (t: Throwable) {
-                Log.e(TAG, "save $name", t)
-                updateShot(name) { it.copy(status = ShotStatus.Failed(t.message ?: "could not save the frame")) }
-                return@launch
+        // Enter the FIFO mutex in shutter order. A slow write must not
+        // enqueue an older shot after the new one and evict its negative.
+        scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            intakeLock.withLock {
+                withContext(Dispatchers.IO) {
+                    try {
+                        cache.put(name, capture.pixels, meta, print, settings)
+                    } catch (t: Throwable) {
+                        Log.e(TAG, "save $name", t)
+                        updateShot(name) { it.copy(status = ShotStatus.Failed(t.message ?: "could not save the frame")) }
+                        return@withContext
+                    }
+                    syncWithCache()
+                    if (developNow) enqueue(name, settings)
+                    else updateShot(name) { it.copy(status = ShotStatus.Cached) }
+                }
             }
-            syncWithCache()
-            if (developNow) enqueue(name, settings)
-            else updateShot(name) { it.copy(status = ShotStatus.Cached) }
         }
         return name
+    }
+
+    /** A thumbnail tap asks to see the picture, even for a Raw shot or
+     * after a restart. Reuse a development already under way. */
+    fun prepareReview(name: String) {
+        scope.launch {
+            intakeLock.withLock {
+                val shot = shots.value.find { it.name == name } ?: return@launch
+                if (current.value?.name != name && (shot.status == ShotStatus.Cached || shot.status is ShotStatus.Ready)) {
+                    enqueue(name, shot.settings.copy(autoJpeg = false, demosaic = prefs.demosaic.value))
+                }
+            }
+        }
     }
 
     /**
@@ -252,8 +281,10 @@ class Darkroom private constructor(private val context: Context) {
     }
 
     private suspend fun enqueue(name: String, settings: DevelopSettings) {
-        queueLock.withLock { if (name !in queue) queue.addLast(name) }
-        updateShot(name) { it.copy(settings = settings, status = ShotStatus.Queued) }
+        queueLock.withLock {
+            updateShot(name) { it.copy(settings = settings, status = ShotStatus.Queued) }
+            if (name !in queue) queue.addLast(name)
+        }
         DevelopService.start(context)
     }
 

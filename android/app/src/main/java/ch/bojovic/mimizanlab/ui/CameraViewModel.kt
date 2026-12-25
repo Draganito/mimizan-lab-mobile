@@ -336,19 +336,31 @@ class CameraViewModel(app: Application) : AndroidViewModel(app) {
      * `capturing` flips only once the controller holds its lock, and two
      * taps before that would both get through.
      */
-    private var shooting = false
+    private val _shooting = MutableStateFlow(false)
+    val shooting = _shooting.asStateFlow()
+    private var reviewAfterCapture = false
+
+    fun openLast() {
+        if (_shooting.value) {
+            reviewAfterCapture = true
+            return
+        }
+        val name = darkroom.shots.value.firstOrNull()?.name ?: return
+        darkroom.prepareReview(name)
+        _pendingReview.value = name
+    }
 
     fun capture() {
         val l = _lens.value ?: return
-        if (shooting || stream.value.capturing) return
-        shooting = true
+        if (_shooting.value || stream.value.capturing || pendingReview.value != null || stream.value.lens?.key != l.key) return
+        _shooting.value = true
         val mode = darkroom.prefs.shotMode.value
         val settings = _develop.value.copy(autoJpeg = mode == ShotMode.JPEG)
         viewModelScope.launch {
             try {
                 val frame = controller.capture(l.label)
-                val name = darkroom.submit(frame, settings, developNow = mode != ShotMode.RAW)
-                if (mode == ShotMode.DEVELOPER) _pendingReview.value = name
+                val name = darkroom.submit(frame, settings, developNow = mode != ShotMode.RAW || reviewAfterCapture)
+                if (mode == ShotMode.DEVELOPER || reviewAfterCapture) _pendingReview.value = name
                 // Once: a JPEG that came out wrong is not lost. The frame
                 // is on the roll and prints again at another grade.
                 if (mode == ShotMode.JPEG && !darkroom.prefs.rollHintShown) {
@@ -359,7 +371,8 @@ class CameraViewModel(app: Application) : AndroidViewModel(app) {
                 Log.e(TAG, "capture", t)
                 _message.value = t.message ?: "Capture failed"
             } finally {
-                shooting = false
+                reviewAfterCapture = false
+                _shooting.value = false
             }
         }
     }

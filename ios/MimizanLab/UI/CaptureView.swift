@@ -92,17 +92,17 @@ struct CaptureView: View {
             }
 
             HStack {
-                let last = shots.first
-                Button {
-                    if let last { onOpenShot(last.name) }
-                } label: {
+                let last = vm.shooting ? nil : shots.first
+                Button(action: vm.openLast) {
                     ZStack {
                         RoundedRectangle(cornerRadius: 6).fill(Color(white: 0.125))
                         if let t = last?.thumbnail {
                             Image(decorative: t, scale: 1).resizable().aspectRatio(contentMode: .fill)
                                 .clipShape(RoundedRectangle(cornerRadius: 6))
                         }
-                        if let last {
+                        if vm.shooting {
+                            ProgressView().tint(.white)
+                        } else if let last {
                             switch last.status {
                             case .saving, .queued, .developing: ProgressView().tint(.white)
                             case .failed: Text("!").bold().foregroundStyle(.red)
@@ -113,13 +113,15 @@ struct CaptureView: View {
                     .frame(width: 56, height: 56)
                 }
                 .buttonStyle(.plain)
-                .disabled(last == nil)
+                .accessibilityLabel("Last shot")
+                .disabled(!vm.shooting && last == nil)
                 Spacer()
                 ShutterButton(enabled: vm.canShoot, action: vm.capture)
                 Spacer()
                 Button(action: onOpenRoll) {
                     Text("\(shots.count)\nroll").multilineTextAlignment(.center).frame(width: 56)
                 }
+                .disabled(vm.shooting)
             }
             .padding(.horizontal, 24)
             .padding(.vertical, 12)

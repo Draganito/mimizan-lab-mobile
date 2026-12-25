@@ -291,7 +291,9 @@ final class CaptureViewModel {
     func setShotMode(_ mode: ShotMode) { prefs.setShotMode(mode) }
 
     /// The shutter may fire: a lens is open and no still is under way.
-    var canShoot: Bool { !state.capturing && lens != nil && state.lens != nil }
+    var canShoot: Bool {
+        !starting && !shooting && !state.capturing && pendingReview == nil && lens != nil && state.lens?.id == lens?.id
+    }
 
     /// The shot modes this device offers. The automatic JPEG is the print
     /// the finder showed, so it is only offered where the finder is the
@@ -315,25 +317,39 @@ final class CaptureViewModel {
 
     /// Set before the session's `capturing` flag, so a second tap in the
     /// same run loop cannot start another shot. Twin of Android `shooting`.
-    private var shooting = false
+    private(set) var shooting = false
+    private var reviewAfterCapture = false
+
+    func openLast() {
+        if shooting {
+            reviewAfterCapture = true
+            return
+        }
+        guard let name = darkroom.shots.first?.name else { return }
+        darkroom.prepareReview(name)
+        pendingReview = name
+    }
 
     func capture() {
-        guard let l = lens, !shooting, !state.capturing else { return }
+        guard canShoot, let l = lens else { return }
         shooting = true
         var settings = develop
         let mode = shotMode
         let start = startingPrint
         settings.autoJpeg = mode == .jpeg
         Task {
-            defer { shooting = false }
+            defer {
+                reviewAfterCapture = false
+                shooting = false
+            }
             do {
                 let still = try await session.capture()
                 // What the finder applied as the frame was taken, for the match.
                 let finder = still.finderMedian.flatMap { median in
                     tone?.paper.map { FinderSample(median: median, format: state.finderFormat, applied: log2(Double($0.gain))) }
                 }
-                let name = darkroom.submit(dng: still.dng, lens: l.label, capturedAt: Date(), settings: settings, print: start, developNow: mode != .raw, finder: finder)
-                if mode == .developer { pendingReview = name }
+                let name = darkroom.submit(dng: still.dng, lens: l.label, capturedAt: Date(), settings: settings, print: start, developNow: mode != .raw || reviewAfterCapture, finder: finder)
+                if mode == .developer || reviewAfterCapture { pendingReview = name }
                 // Once: a JPEG that came out wrong is not lost. The frame
                 // is on the roll and prints again at another grade.
                 if mode == .jpeg, !prefs.rollHintShown {

@@ -98,6 +98,7 @@ fun CameraScreen(vm: CameraViewModel, onOpenShot: (String) -> Unit, onOpenRoll: 
     val demosaic by vm.darkroom.prefs.demosaic.collectAsStateWithLifecycle()
     val message by vm.message.collectAsStateWithLifecycle()
     val pendingReview by vm.pendingReview.collectAsStateWithLifecycle()
+    val shooting by vm.shooting.collectAsStateWithLifecycle()
     var showSettings by remember { mutableStateOf(false) }
     var confirmDeleteAll by remember { mutableStateOf(false) }
     var viewSize by remember { mutableStateOf(IntSize.Zero) }
@@ -318,20 +319,20 @@ fun CameraScreen(vm: CameraViewModel, onOpenShot: (String) -> Unit, onOpenRoll: 
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            val last = shots.firstOrNull()
+            val last = if (shooting) null else shots.firstOrNull()
             Box(
                 Modifier
                     .size(56.dp)
                     .clip(RoundedCornerShape(6.dp))
                     .background(Color(0xFF202020))
-                    .clickable(enabled = last != null) { last?.let { onOpenShot(it.name) } },
+                    .clickable(enabled = shooting || last != null, onClick = vm::openLast),
                 contentAlignment = Alignment.Center,
             ) {
                 val thumb = last?.thumbnail
                 if (thumb != null) {
                     Image(thumb.asImageBitmap(), contentDescription = "Last shot", modifier = Modifier.fillMaxSize())
                 }
-                when (last?.status) {
+                when (if (shooting) ShotStatus.Saving else last?.status) {
                     ShotStatus.Saving, ShotStatus.Queued, ShotStatus.Developing ->
                         CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp, color = Color.White)
                     is ShotStatus.Failed -> Text("!", color = Color.Red, fontWeight = FontWeight.Bold)
@@ -339,9 +340,9 @@ fun CameraScreen(vm: CameraViewModel, onOpenShot: (String) -> Unit, onOpenRoll: 
                 }
             }
 
-            ShutterButton(enabled = !stream.capturing && lens != null, onClick = vm::capture)
+            ShutterButton(enabled = !shooting && lens != null && stream.lens?.key == lens.key, onClick = vm::capture)
 
-            TextButton(onClick = onOpenRoll) { Text("${shots.size}\nroll", textAlign = TextAlign.Center) }
+            TextButton(onClick = onOpenRoll, enabled = !shooting) { Text("${shots.size}\nroll", textAlign = TextAlign.Center) }
         }
     }
 

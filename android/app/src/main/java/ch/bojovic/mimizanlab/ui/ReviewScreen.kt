@@ -95,6 +95,14 @@ import org.json.JSONObject
 fun ReviewScreen(vm: ReviewViewModel, name: String, onBack: () -> Unit) {
     LaunchedEffect(name) { vm.open(name) }
     val s by vm.state.collectAsStateWithLifecycle()
+    // The activity reuses the reviewer. Until open() binds this frame,
+    // its preview and actions still belong to the previous visit.
+    if (s.name != name) {
+        Box(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
+            CircularProgressIndicator()
+        }
+        return
+    }
     val darkroom = Darkroom.get(LocalContext.current)
     val shots by darkroom.shots.collectAsStateWithLifecycle()
     val shot = shots.firstOrNull { it.name == name }

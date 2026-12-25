@@ -50,6 +50,7 @@ final class Darkroom {
     private(set) var developing: String?
 
     private var queue: [String] = []
+    private var reviewAfterSave: Set<String> = []
     private var running = false
     /// The development runs here: a thread of its own, not Swift's
     /// cooperative pool, which a call of several seconds would block.
@@ -78,7 +79,16 @@ final class Darkroom {
                 }
                 return (restored, cache.sizeBytes())
             }
-            if !restored.isEmpty { self.shots = restored + self.shots }
+            if !restored.isEmpty {
+                // A live shot beats its restored copy. ISO 8601 metadata
+                // has whole seconds; compare _10 and _2 numerically.
+                var seen = Set(self.shots.map(\.name))
+                self.shots += restored.filter { seen.insert($0.name).inserted }
+                self.shots.sort {
+                    if $0.meta.capturedAt != $1.meta.capturedAt { return $0.meta.capturedAt > $1.meta.capturedAt }
+                    return $0.name.compare($1.name, options: .numeric) == .orderedDescending
+                }
+            }
             self.cacheBytes = bytes
         }
     }
@@ -116,12 +126,13 @@ final class Darkroom {
                     return meta
                 }
             }
+            let requested = self.reviewAfterSave.remove(name) != nil
             switch saved {
             case let .success(meta):
                 self.updateShot(name) { $0.meta = meta }
                 if let m = meta.xyzToCam { self.prefs.setXyzToCam(m, lens: lens) }
                 self.syncWithCache()
-                if developNow {
+                if developNow || requested {
                     self.enqueue(name, settings)
                 } else {
                     self.updateShot(name) { $0.status = .cached }
@@ -132,6 +143,23 @@ final class Darkroom {
             }
         }
         return name
+    }
+
+    /// The thumbnail opens the picture even after a restart or a Raw
+    /// shot. Use its own recipe, without exporting another JPEG.
+    func prepareReview(_ name: String) {
+        guard let shot = shots.first(where: { $0.name == name }), current?.name != name else { return }
+        switch shot.status {
+        case .saving:
+            reviewAfterSave.insert(name)
+        case .cached, .ready:
+            var settings = shot.settings
+            settings.autoJpeg = false
+            settings.demosaic = prefs.demosaic
+            enqueue(name, settings)
+        case .queued, .developing, .failed:
+            break
+        }
     }
 
     /// Forget a frame: the DNG and its metadata leave the cache, the
