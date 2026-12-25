@@ -245,7 +245,7 @@ fun CameraScreen(vm: CameraViewModel, onOpenShot: (String) -> Unit, onOpenRoll: 
                                     .clickable { vm.toggleHistogram() },
                             )
                         }
-                        TextButton(onClick = { vm.nextLens() }, enabled = vm.lenses.size > 1) {
+                        TextButton(onClick = { vm.nextLens() }, enabled = !shooting && vm.lenses.size > 1) {
                             Text(lens?.let { "${it.label}  ${it.equivalentMm} mm" } ?: "", style = MaterialTheme.typography.bodySmall)
                         }
                     }
@@ -340,7 +340,7 @@ fun CameraScreen(vm: CameraViewModel, onOpenShot: (String) -> Unit, onOpenRoll: 
                 }
             }
 
-            ShutterButton(enabled = !shooting && lens != null && stream.lens?.key == lens.key, onClick = vm::capture)
+            ShutterButton(enabled = !shooting && l != null && stream.lens?.key == l.key, onClick = vm::capture)
 
             TextButton(onClick = onOpenRoll, enabled = !shooting) { Text("${shots.size}\nroll", textAlign = TextAlign.Center) }
         }
