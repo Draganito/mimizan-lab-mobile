@@ -25,11 +25,8 @@ object Format {
         else -> "$n B"
     }
 
-    /** The line over the shutter: ISO and time as metered, `M` in front when they are set by hand. */
-    fun exposureLine(iso: Int?, ns: Long?, manual: Boolean): String {
-        val base = "${iso?.toString() ?: "—"}  ·  ${shutter(ns)}"
-        return if (manual) "M  $base" else base
-    }
+    /** The mode is its own switch; the reading stays put in either mode. */
+    fun exposureLine(iso: Int?, ns: Long?): String = "ISO ${iso ?: "—"}    ${shutter(ns)}"
 
     fun filterShort(f: Filter): String = when (f) {
         Filter.NONE -> "Pan"

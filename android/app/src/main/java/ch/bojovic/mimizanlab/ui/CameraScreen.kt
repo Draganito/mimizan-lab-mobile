@@ -1,10 +1,9 @@
 package ch.bojovic.mimizanlab.ui
 
 import android.hardware.camera2.CaptureResult
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -16,29 +15,19 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.BarChart
-import androidx.compose.material.icons.filled.Contrast
-import androidx.compose.material.icons.filled.FlashAuto
-import androidx.compose.material.icons.filled.FlashOff
-import androidx.compose.material.icons.filled.FlashOn
-import androidx.compose.material.icons.filled.Grid3x3
-import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
@@ -46,22 +35,17 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -69,15 +53,15 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import ch.bojovic.mimizanlab.camera.FlashMode
 import ch.bojovic.mimizanlab.engine.PlateSpace
-import ch.bojovic.mimizanlab.engine.Process
 import ch.bojovic.mimizanlab.engine.ShotStatus
 import ch.bojovic.mimizanlab.engine.coreVersion
 import ch.bojovic.mimizanlab.engine.version
 import ch.bojovic.mimizanlab.engine.workerThreads
 import ch.bojovic.mimizanlab.store.PeakMode
 import kotlinx.coroutines.delay
+
+private enum class FinderPanel { Filters, Aids }
 
 @Composable
 fun CameraScreen(vm: CameraViewModel, onOpenShot: (String) -> Unit, onOpenRoll: () -> Unit) {
@@ -102,6 +86,9 @@ fun CameraScreen(vm: CameraViewModel, onOpenShot: (String) -> Unit, onOpenRoll: 
     var showSettings by remember { mutableStateOf(false) }
     var confirmDeleteAll by remember { mutableStateOf(false) }
     var viewSize by remember { mutableStateOf(IntSize.Zero) }
+
+    var panel by remember { mutableStateOf<FinderPanel?>(null) }
+    BackHandler(panel != null && !showSettings) { panel = null }
 
     // Hand the camera back when the app leaves the foreground.
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -132,43 +119,17 @@ fun CameraScreen(vm: CameraViewModel, onOpenShot: (String) -> Unit, onOpenRoll: 
             .statusBarsPadding()
             .navigationBarsPadding(),
     ) {
-        // The line above the finder: process, exposure, flash, A/M.
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            TextButton(onClick = { vm.setProcess(if (develop.isPlate) Process.MONO else Process.PLATE) }) {
-                Text(if (develop.isPlate) "Color" else "Mono", fontWeight = FontWeight.SemiBold)
-            }
-            Spacer(Modifier.weight(1f))
-            Text(
-                Format.exposureLine(stream.iso, stream.exposureNs, exposure.manual),
-                fontFamily = FontFamily.Monospace,
-                color = if (exposure.manual) SettingInk else Color.White,
-                modifier = Modifier.padding(horizontal = 8.dp),
-            )
-            if (lens?.hasFlash == true) {
-                IconButton(onClick = vm::cycleFlash) {
-                    Icon(
-                        when (stream.flash) {
-                            FlashMode.Off -> Icons.Filled.FlashOff
-                            FlashMode.Auto -> Icons.Filled.FlashAuto
-                            FlashMode.On -> Icons.Filled.FlashOn
-                        },
-                        contentDescription = "Flash",
-                        tint = if (stream.flash == FlashMode.Off) Color.Gray else Color.White,
-                    )
-                }
-            }
-            TextButton(
-                onClick = { if (exposure.manual) vm.setAuto() else vm.enterManual() },
-                enabled = lens?.hasManualSensor == true,
-            ) { Text(if (exposure.manual) "M" else "A", fontWeight = FontWeight.Bold, color = if (exposure.manual) SettingInk else Color.White) }
-        }
+        MeterBar(
+            stream.iso, stream.exposureNs, exposure.manual, lens?.hasManualSensor == true,
+            stream.flash.takeIf { lens?.hasFlash == true },
+            onSettings = { showSettings = true },
+            onExposure = { if (exposure.manual) vm.setAuto() else vm.enterManual() },
+            onFlash = vm::cycleFlash,
+        )
 
         // The picture takes the height the line, the grade and the shutter
         // row leave.
-        Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.TopCenter) {
+        Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
             Box(
                 Modifier
                     .aspectRatio(aspect)
@@ -202,61 +163,41 @@ fun CameraScreen(vm: CameraViewModel, onOpenShot: (String) -> Unit, onOpenRoll: 
 
                 stream.focusPoint?.let { (fx, fy) ->
                     val d = LocalDensity.current
-                    val size = 72.dp
-                    val labelWidth = 120.dp
+                    val size = 58.dp
                     val px = with(d) { size.toPx() }
-                    val labelPx = with(d) { labelWidth.toPx() }
                     val locked = stream.afState == CaptureResult.CONTROL_AF_STATE_FOCUSED_LOCKED ||
                         stream.afState == CaptureResult.CONTROL_AF_STATE_PASSIVE_FOCUSED
-                    Column(
-                        Modifier
-                            .offset { IntOffset((fx * viewSize.width - labelPx / 2).toInt(), (fy * viewSize.height - px / 2).toInt()) }
-                            .width(labelWidth),
-                        horizontalAlignment = Alignment.CenterHorizontally,
+                    var hint by remember(fx, fy) { mutableStateOf(true) }
+                    LaunchedEffect(fx, fy) { delay(1500); hint = false }
+                    Canvas(
+                        Modifier.offset { IntOffset((fx * viewSize.width - px / 2).toInt(), (fy * viewSize.height - px / 2).toInt()) }
+                            .size(size),
                     ) {
-                        Box(
-                            Modifier
-                                .size(size)
-                                .border(1.5.dp, if (locked) Color(0xFFBBFF66) else Color.White, RoundedCornerShape(4.dp)),
-                        )
-                        // The tap also meters here. Say so, and how to let go.
+                        val ink = if (locked) Color.White else SettingInk
+                        val w = 1.5.dp.toPx()
+                        val arm = 13.dp.toPx()
+                        for (x in listOf(0f, px)) for (y in listOf(0f, px)) {
+                            drawLine(ink, Offset(x, y), Offset(if (x == 0f) arm else px - arm, y), w)
+                            drawLine(ink, Offset(x, y), Offset(x, if (y == 0f) arm else px - arm), w)
+                        }
+                    }
+                    if (hint) {
                         Text(
-                            "focus · meter\nhold to clear",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = Color.White.copy(alpha = 0.8f),
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier.padding(top = 2.dp),
+                            "Focus · Meter    Hold to clear",
+                            style = MaterialTheme.typography.labelSmall, color = Color.White,
+                            modifier = Modifier.align(Alignment.TopCenter).padding(top = 12.dp)
+                                .background(Color.Black.copy(alpha = 0.65f), RoundedCornerShape(2.dp))
+                                .padding(horizontal = 10.dp, vertical = 5.dp),
                         )
                     }
                 }
 
-                // The finder's own controls sit along its lower edge, the
-                // picture above them clear: bottom left the lens, the
-                // histogram over it; bottom right the gear, a gap, and the
-                // three aids.
-                Row(Modifier.matchParentSize().padding(4.dp), verticalAlignment = Alignment.Bottom) {
-                    Column {
-                        if (vf.showHistogram) {
-                            Histogram(
-                                bins = histogram,
-                                modifier = Modifier
-                                    .padding(8.dp)
-                                    .size(width = 120.dp, height = 56.dp)
-                                    .clickable { vm.toggleHistogram() },
-                            )
-                        }
-                        TextButton(onClick = { vm.nextLens() }, enabled = !shooting && vm.lenses.size > 1) {
-                            Text(lens?.let { "${it.label}  ${it.equivalentMm} mm" } ?: "", style = MaterialTheme.typography.bodySmall)
-                        }
-                    }
-                    Spacer(Modifier.weight(1f))
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Aid(Icons.Default.Settings, "Settings", true) { showSettings = true }
-                        Spacer(Modifier.height(8.dp))
-                        Aid(Icons.Default.Grid3x3, "Grid", vf.grid, vm::toggleGrid)
-                        Aid(Icons.Default.BarChart, "Histogram", vf.showHistogram, vm::toggleHistogram)
-                        Aid(Icons.Default.Contrast, "Zebra", vf.zebra, vm::toggleZebra)
-                    }
+                if (vf.showHistogram) {
+                    Histogram(
+                        bins = histogram,
+                        modifier = Modifier.align(Alignment.BottomStart).padding(10.dp)
+                            .size(width = 120.dp, height = 56.dp).clickable { vm.toggleHistogram() },
+                    )
                 }
 
                 if (stream.capturing) {
@@ -269,28 +210,29 @@ fun CameraScreen(vm: CameraViewModel, onOpenShot: (String) -> Unit, onOpenRoll: 
             }
         }
 
-        // The standing paper under the finder, the pair the finder, the
-        // automatic JPEG and the next frame start from: the taking filter
-        // as a row, and the paper as one strip — a drag is the exposure,
-        // a spread the grade. The finder is the
-        // paper, so the gesture shows what the print will be. A double
-        // tap on the strip is the base print.
-        Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(FilterStripGap)) {
-            if (develop.isPlate) {
-                PlateFilterStrip(selected = develop.plateFilters, hasMatrix = lens?.xyzToCam != null, onSelect = vm::setPlateFilters)
-            } else {
-                MonoFilterStrip(selected = develop.filter, onSelect = vm::setFilter)
+        val l = lens
+        FinderBar(
+            lensLabel = l?.label, focalLength = l?.equivalentMm,
+            canSwitch = !shooting && vm.lenses.size > 1, onLens = vm::nextLens,
+            plate = develop.isPlate, filter = develop.filter, plateFilters = develop.plateFilters,
+            onProcess = vm::setProcess, filtersOpen = panel == FinderPanel.Filters, aidsOpen = panel == FinderPanel.Aids,
+            onFilters = { panel = if (panel == FinderPanel.Filters) null else FinderPanel.Filters },
+            onAids = { panel = if (panel == FinderPanel.Aids) null else FinderPanel.Aids },
+        )
+        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
+            when (panel) {
+                FinderPanel.Filters -> FilterBank(
+                    develop.isPlate, develop.filter, develop.plateFilters, l?.xyzToCam != null, lamps,
+                    vm::setFilter, vm::setPlateFilters, vm::setLamps,
+                )
+                FinderPanel.Aids -> FinderAids(vf, vm::toggleGrid, vm::toggleHistogram, vm::toggleZebra)
+                null -> Unit
             }
             PaperStrip(grade.soft, grade.hard, plate = if (develop.isPlate) develop.plateSpace else null, onBoth = vm::setGrade)
-            // In Color the plate's two lamps, under the paper as on the
-            // desktop: red in the left half, blue in the right. The
-            // finder is the paper under them, so a move shows the colour.
-            if (develop.isPlate) LampStrip(lamps.red, lamps.blue, onBoth = vm::setLamps)
         }
 
         // The hand's two sliders, only in M. In A the automatics expose and
         // the paper is corrected in the developer, where the stops are real.
-        val l = lens
         if (exposure.manual && l != null) {
             Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
                 val iso = exposure.iso ?: l.isoRange.lower
@@ -305,45 +247,15 @@ fun CameraScreen(vm: CameraViewModel, onOpenShot: (String) -> Unit, onOpenRoll: 
                     value = Format.nsToSlider(t, l.exposureRangeNs.lower, minOf(l.exposureRangeNs.upper, 4_000_000_000L)),
                     onChange = { vm.setManual(iso, Format.sliderToNs(it, l.exposureRangeNs.lower, minOf(l.exposureRangeNs.upper, 4_000_000_000L))) },
                 )
-                Text(
-                    if (l.hasFlash) "Manual: the finder shows this exposure. Auto flash does not fire; On fires once. A is the automatics."
-                    else "Manual: the finder shows this exposure. A is the automatics.",
-                    style = MaterialTheme.typography.bodySmall, color = Color.Gray,
-                )
             }
         }
 
-        // Shutter row.
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            val last = if (shooting) null else shots.firstOrNull()
-            Box(
-                Modifier
-                    .size(56.dp)
-                    .clip(RoundedCornerShape(6.dp))
-                    .background(Color(0xFF202020))
-                    .clickable(enabled = shooting || last != null, onClick = vm::openLast),
-                contentAlignment = Alignment.Center,
-            ) {
-                val thumb = last?.thumbnail
-                if (thumb != null) {
-                    Image(thumb.asImageBitmap(), contentDescription = "Last shot", modifier = Modifier.fillMaxSize())
-                }
-                when (if (shooting) ShotStatus.Saving else last?.status) {
-                    ShotStatus.Saving, ShotStatus.Queued, ShotStatus.Developing ->
-                        CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp, color = Color.White)
-                    is ShotStatus.Failed -> Text("!", color = Color.Red, fontWeight = FontWeight.Bold)
-                    else -> Unit
-                }
-            }
-
-            ShutterButton(enabled = !shooting && l != null && stream.lens?.key == l.key, onClick = vm::capture)
-
-            TextButton(onClick = onOpenRoll, enabled = !shooting) { Text("${shots.size}\nroll", textAlign = TextAlign.Center) }
-        }
+        val last = shots.firstOrNull()
+        ShutterRow(
+            last?.thumbnail, last?.status, shots.size,
+            canShoot = !shooting && l != null && stream.lens?.key == l.key, shooting = shooting,
+            openLast = vm::openLast, capture = vm::capture, openRoll = onOpenRoll,
+        )
     }
 
     if (showSettings) {
@@ -433,12 +345,5 @@ fun CameraScreen(vm: CameraViewModel, onOpenShot: (String) -> Unit, onOpenRoll: 
                 modifier = Modifier.padding(bottom = 120.dp).background(Color(0xCC402020), RoundedCornerShape(8.dp)).padding(12.dp),
             )
         }
-    }
-}
-
-@Composable
-private fun Aid(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, on: Boolean, toggle: () -> Unit) {
-    IconButton(onClick = toggle) {
-        Icon(icon, contentDescription = label, tint = if (on) Color.White else Color.White.copy(alpha = 0.45f))
     }
 }

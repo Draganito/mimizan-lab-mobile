@@ -257,8 +257,8 @@ fun PeakRow(mode: PeakMode, modes: List<PeakMode>, onMode: (PeakMode) -> Unit) {
     }
 }
 
-/** Settings, hand exposure and a paper off the base print are amber, so a dark finder reads as a setting, not a fault. */
-val SettingInk = Color(0xFFFFB74D)
+/** Use red index marks, leaving the greys of the paper alone. */
+val SettingInk = Color(0xFFEF4035)
 
 /**
  * The paper as one strip. It is drawn from the core's own paper table
@@ -280,7 +280,7 @@ val SettingInk = Color(0xFFFFB74D)
  * together are allowed. A double tap is the base print; a second double
  * tap on a strip already there brings the pair back. Behind it are the
  * same two numbers as ever, soft and hard, and the print is the same.
- * White at the base print, amber away from it. With a [plate] the
+ * White at the base print, red away from it. With a [plate] the
  * slices are the greys the colour picture shows: the paper as the
  * plate's file holds it ([plateLut], a plate in sRGB on the sRGB curve).
  * Twin of the iOS `PaperStrip`.
@@ -299,8 +299,8 @@ fun PaperStrip(soft: Double, hard: Double, plate: PlateSpace? = null, onBoth: (D
         Modifier
             .fillMaxWidth()
             .height(36.dp)
-            .clip(RoundedCornerShape(6.dp))
-            .border(if (off) 2.dp else 1.dp, if (off) SettingInk else Color.White.copy(alpha = 0.35f), RoundedCornerShape(6.dp))
+            .clip(RoundedCornerShape(2.dp))
+            .border(0.75.dp, Color.White.copy(alpha = 0.35f), RoundedCornerShape(2.dp))
             .pointerInput(Unit) {
                 detectTapGestures(onDoubleTap = {
                     val (s, h) = latest.value
@@ -396,7 +396,7 @@ private val LampBlueInk = Color(0xFF6694FF)
  * so the handle follows more slowly than the finger and a twelfth of a
  * stop is a clear move, not a tremble. The lamp stops on twelfths. A
  * double tap is zero; a second one on a lamp already there brings it
- * back. White at zero, amber away from it, like the paper strip. Twin
+ * back. White at zero, red away from it, like the paper strip. Twin
  * of the iOS `LampStrip`.
  */
 @Composable
@@ -425,9 +425,9 @@ private fun LampBar(mark: String, ink: Color, value: Double, stopPx: Float, modi
     Box(
         modifier
             .height(32.dp)
-            .clip(RoundedCornerShape(6.dp))
+            .clip(RoundedCornerShape(2.dp))
             .background(Color(0xFF1A1A1A))
-            .border(if (on) 2.dp else 1.dp, if (on) SettingInk else Color.White.copy(alpha = 0.35f), RoundedCornerShape(6.dp))
+            .border(0.75.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(2.dp))
             .pointerInput(Unit) {
                 detectTapGestures(onDoubleTap = {
                     val (now, kept) = GradeMath.lampDoubleTap(latest.value, remembered)
@@ -517,8 +517,8 @@ fun ShutterButton(enabled: Boolean, onClick: () -> Unit) {
     Box(
         Modifier
             .size(76.dp)
-            .border(3.dp, if (enabled) Color.White else Color.Gray, CircleShape)
-            .padding(6.dp)
+            .border(2.dp, if (enabled) Color.White else Color.Gray, CircleShape)
+            .padding(7.dp)
             .clip(CircleShape)
             .background(if (enabled) Color.White else Color.DarkGray)
             .semantics { contentDescription = "Shutter" }
