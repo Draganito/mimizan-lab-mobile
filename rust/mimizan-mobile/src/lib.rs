@@ -12,6 +12,8 @@
 uniffi::setup_scaffolding!();
 
 mod amaze;
+#[cfg(feature = "separation-bench")]
+mod bench;
 pub mod cfa_dng;
 pub mod frame;
 pub mod session;
@@ -74,6 +76,42 @@ pub fn frame_info(path: String) -> Result<FrameInfo> {
 #[uniffi::export]
 pub fn worker_threads() -> u32 {
     rayon::current_num_threads() as u32
+}
+
+/// Keep the same generated mobile bindings in normal and diagnostic builds.
+#[uniffi::export]
+pub fn separation_benchmark_enabled() -> bool {
+    cfg!(feature = "separation-bench")
+}
+
+#[uniffi::export]
+pub fn benchmark_separation(input: RawInput, params: DevelopParams) -> Result<String> {
+    #[cfg(feature = "separation-bench")]
+    {
+        let frame = frame::to_raw_frame(&input)?;
+        drop(input);
+        bench::compare(frame, params)
+    }
+    #[cfg(not(feature = "separation-bench"))]
+    {
+        let _ = (input, params);
+        Err(MimizanError::Unsupported { msg: "Benchmark not enabled in this build".into() })
+    }
+}
+
+#[cfg(feature = "decode-files")]
+#[uniffi::export]
+pub fn benchmark_separation_file(path: String, params: DevelopParams) -> Result<String> {
+    #[cfg(feature = "separation-bench")]
+    {
+        let frame = mimizan_core::pipeline::decode(std::path::Path::new(&path))?;
+        bench::compare(frame, params)
+    }
+    #[cfg(not(feature = "separation-bench"))]
+    {
+        let _ = (path, params);
+        Err(MimizanError::Unsupported { msg: "Benchmark not enabled in this build".into() })
+    }
 }
 
 /// Ingest, separate and mix one frame. Several seconds and several hundred

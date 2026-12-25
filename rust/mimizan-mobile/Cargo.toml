@@ -31,6 +31,8 @@ decode-files = ["mimizan-core/decode-rawler"]
 # Host-only alias for the round-trip tests (Camera2-style `RawInput` vs.
 # the file decoder must give the same negative).
 host-raw = ["decode-files"]
+# A diagnostic build only. The normal camera does not link a GPU runtime.
+separation-bench = ["dep:wgpu", "dep:pollster", "dep:bytemuck"]
 
 [dependencies]
 # The core is pinned to one commit of Draganito/mimizan; scripts/set_version.sh
@@ -47,6 +49,9 @@ rayon = "1.12"
 serde_json = "1"
 thiserror = "2"
 tracing = "0.1"
+wgpu = { version = "31.0.1", default-features = false, features = ["std", "vulkan", "metal", "wgsl"], optional = true }
+pollster = { version = "1.0.3", optional = true }
+bytemuck = { version = "1.25.2", optional = true }
 
 # Only the registry: `tracing-android` is the layer, logcat the output.
 [target.'cfg(target_os = "android")'.dependencies]

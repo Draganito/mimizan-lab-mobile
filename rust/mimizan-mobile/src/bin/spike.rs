@@ -2,7 +2,7 @@
 //! Pixel-9-sized frame (4080x3072 RGGB, 10 bit). Runs anywhere; on the phone
 //! via `scripts/device_spike.sh` (adb push + run in /data/local/tmp).
 //!
-//! Usage: spike [width height] [--repeat N]
+//! Usage: spike [width height] [--repeat N] [--benchmark]
 
 use mimizan_mobile::*;
 use std::time::Instant;
@@ -108,7 +108,9 @@ fn run(name: &str, input: RawInput, params: DevelopParams) {
 }
 
 fn main() {
-    let args: Vec<String> = std::env::args().skip(1).collect();
+    let mut args: Vec<String> = std::env::args().skip(1).collect();
+    let benchmark = args.iter().any(|s| s == "--benchmark");
+    args.retain(|s| s != "--benchmark");
     let mut dims = (4080u32, 3072u32);
     let mut repeat = 1;
     let mut i = 0;
@@ -126,6 +128,14 @@ fn main() {
     println!("mimizan-mobile {} / core {} / {} threads", version(), core_version(), worker_threads());
     for _ in 0..repeat {
         let base = DevelopParams::default();
+        if benchmark {
+            let report = benchmark_separation(synthetic(dims.0, dims.1), base).expect("benchmark");
+            println!("{report}");
+            if let Some(peak) = peak_rss_mb() {
+                println!("Process peak RSS: {peak:.0} MiB");
+            }
+            continue;
+        }
         run("dubois", synthetic(dims.0, dims.1), base.clone());
         run(
             "mask-off",

@@ -47,7 +47,7 @@ fn export_recipe(soft: f64, hard: f64, peak_radius: f64, peak_amount: f64) -> Re
 }
 
 /// Upright, downscaled separation for the preview (never sharpened).
-struct PreviewPlanes {
+pub(crate) struct PreviewPlanes {
     lum: Plane,
     c1: Plane,
     c2: Plane,
@@ -175,12 +175,12 @@ fn separate_for(mode: SeparationMode) -> SeparateParams {
     SeparateParams { mask: mode.mask_mode(), ..SeparateParams::default() }
 }
 
-/// The common part: the negative at full size, the separation kept.
-fn develop_frame(frame: RawFrame, params: DevelopParams, t_all: Instant) -> Result<Developed> {
+/// Also used by the diagnostic to keep camera calibration, WB and mix identical.
+pub(crate) fn negative_params(params: &DevelopParams) -> Result<NegativeParams> {
     let mut p = NegativeParams { keep_separation: true, ..NegativeParams::default() };
     p.ingest.wb = params.white_balance.core();
     p.separate = separate_for(params.separation);
-    if let Some(cam) = camera_file_of(&params)? {
+    if let Some(cam) = camera_file_of(params)? {
         p = p.with_camera_file(cam);
     }
     if let Some(a) = params.noise_a {
@@ -189,6 +189,12 @@ fn develop_frame(frame: RawFrame, params: DevelopParams, t_all: Instant) -> Resu
     if let Some(b) = params.noise_b {
         p.ingest.noise.b = b;
     }
+    Ok(p)
+}
+
+/// The common part: the negative at full size, the separation kept.
+fn develop_frame(frame: RawFrame, params: DevelopParams, t_all: Instant) -> Result<Developed> {
+    let mut p = negative_params(&params)?;
     let camera_default = (p.weights, p.weights_space);
     if let Some(w) = params.weights {
         p = p.with_weights(w.core(), params.weights_space.core());
@@ -333,7 +339,7 @@ pub fn mix_weights_impl(params: &DevelopParams, wb_gains: Option<&[f64]>) -> Res
     Ok(w)
 }
 
-fn preview_planes(sep: &Separation, o: u16, long_edge: usize) -> PreviewPlanes {
+pub(crate) fn preview_planes(sep: &Separation, o: u16, long_edge: usize) -> PreviewPlanes {
     let lum = orient(&sep.lum, o);
     let (w, h) = (lum.width, lum.height);
     let (pw, ph) = fit_dims(w, h, long_edge, long_edge);
