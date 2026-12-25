@@ -98,6 +98,10 @@ android {
         targetSdk = libs.versions.targetSdk.get().toInt()
         versionCode = 110
         versionName = "0.17.51"
+        if (separationBench) {
+            applicationIdSuffix = ".separationbench"
+            versionNameSuffix = "-bench"
+        }
         ndk { abiFilters += rustAbi }
     }
 
@@ -141,10 +145,6 @@ android {
         }
         debug {
             isMinifyEnabled = false
-            if (separationBench) {
-                applicationIdSuffix = ".separationbench"
-                versionNameSuffix = "-bench"
-            }
         }
     }
 
@@ -158,7 +158,11 @@ android {
     }
 
     sourceSets {
-        if (separationBench) getByName("debug").res.directories.add("src/benchmark/res")
+        if (separationBench) {
+            for (type in listOf("debug", "release")) {
+                getByName(type).res.directories.add("src/benchmark/res")
+            }
+        }
         getByName("main") {
             kotlin.directories.add(uniffiOut.get().asFile.absolutePath)
             jniLibs.directories.add(rustJniLibs.get().asFile.absolutePath)

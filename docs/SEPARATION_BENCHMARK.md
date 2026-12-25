@@ -12,6 +12,10 @@ build the shutter, negative, review and exports use the production engine.
   arm64. **Mimizan Bench** has its own app ID and preferences, but uses the
   same public `Pictures/Mimizan Lab` album as the camera. Don't clear the
   album for a test. Rust is built with release optimizations by default.
+  For a GitHub test release, tag `android-<version>-bench` using the current
+  Android `versionName` as `<version>`. This builds `assembleGithubRelease`
+  with the same benchmark flag and publishes an Android-only prerelease.
+  The regular release tags do not enable the benchmark.
 * iOS: on a Mac use `scripts/build_ios.sh --benchmark` in place of the
   normal core build, then build the app in Xcode. Rebuild without the flag
   to remove the experiment.

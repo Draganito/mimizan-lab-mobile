@@ -3,6 +3,7 @@
 # keystore, and every APK so far has used that key.
 #
 # A v* tag also starts TestFlight. android-<version> is the APK alone.
+# android-<version>-bench publishes only the separate benchmark prerelease.
 name: Android Release
 
 on:
@@ -44,6 +45,12 @@ jobs:
           # The tag names the APK; the app must say the same number
           # (scripts/set_version.sh keeps the three carriers together).
           name=$(sed -n 's/^ *versionName = "\([^"]*\)"/\1/p' mimizan-lab-mobile/android/app/build.gradle.kts)
+          bench=false
+          if [ "$GITHUB_REF_NAME" = "android-${name}-bench" ]; then
+            bench=true
+            name="${name}-bench"
+          fi
+          echo "bench=$bench" >> "$GITHUB_OUTPUT"
           if [ "$name" != "$t" ]; then
             echo "tag says $t, build.gradle.kts says $name" >&2
             exit 1
@@ -72,7 +79,7 @@ jobs:
         env:
           ANDROID_NDK_HOME: ${{ env.ANDROID_HOME }}/ndk/${{ env.NDK_VERSION }}
         # The GitHub APK is the `github` flavor: everything owned, no Play Billing.
-        run: ./gradlew --no-daemon assembleGithubRelease
+        run: ./gradlew --no-daemon -Pmimizan.separationBench=${{ steps.ver.outputs.bench }} assembleGithubRelease
 
       - name: Name the APK
         run: |
@@ -81,6 +88,20 @@ jobs:
           cp "$src" "$dest"
 
       - uses: softprops/action-gh-release@v2
+        if: steps.ver.outputs.bench == 'false'
         with:
+          files: mimizan-lab-mobile/android/app/build/outputs/apk/github/release/mimizan-lab-mobile-${{ steps.ver.outputs.name }}.apk
+          fail_on_unmatched_files: true
+
+      - uses: softprops/action-gh-release@v2
+        if: steps.ver.outputs.bench == 'true'
+        with:
+          name: Mimizan Bench ${{ steps.ver.outputs.name }} (Android)
+          prerelease: true
+          make_latest: "false"
+          body: |
+            Android arm64 test build. Installs alongside Mimizan Lab Mobile and shares its Pictures/Mimizan Lab album.
+            Take a RAW, wait for development, then open Settings → Separation benchmark → Run → Share.
+            Compares CPU FP64, CPU FP32 and Vulkan FP32 on the same RAW. Normal development and exports are unchanged.
           files: mimizan-lab-mobile/android/app/build/outputs/apk/github/release/mimizan-lab-mobile-${{ steps.ver.outputs.name }}.apk
           fail_on_unmatched_files: true
