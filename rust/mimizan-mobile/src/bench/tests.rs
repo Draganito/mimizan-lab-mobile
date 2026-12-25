@@ -37,28 +37,45 @@ fn raw(width: u32, height: u32) -> RawInput {
 
 fn check(backend: &mut impl Backend) {
     for phase in BayerPhase::ALL {
-        let mut input = raw(1074, 58);
+        let mut input = raw(1075, 59);
         input.pattern = BayerPattern::from_phase(phase);
         let frame = to_raw_frame(&input).unwrap();
         let mosaic = ingest(&frame, &Default::default()).unwrap();
-        let reference = separate(&mosaic, &Default::default()).unwrap();
-        let result = tiled(&mosaic, backend).unwrap();
-        assert_eq!(reference.phase, result.phase);
-        assert_eq!(reference.mask_max, result.mask_max);
-        for (name, r, v) in [
-            ("L", &reference.lum, &result.lum),
-            ("C1", &reference.c1, &result.c1),
-            ("C2", &reference.c2, &result.c2),
-        ] {
-            assert_eq!(r.data.len(), v.data.len());
-            let mut max = 0.0_f64;
-            for (&a, &b) in r.data.iter().zip(&v.data) {
-                assert!(b.is_finite());
-                max = max.max((a - b).abs());
-            }
-            eprintln!("{phase} {name}: max error {max:.3e}");
-            assert!(max < 1.0 / 65535.0, "{phase} {name}: max {max}");
+        assert!(mosaic.report.above_ceiling > 0);
+        check_planes(backend, &mosaic);
+    }
+    let frame = to_raw_frame(&raw(89, 1051)).unwrap();
+    let mut mosaic = ingest(&frame, &Default::default()).unwrap();
+    for v in &mut mosaic.plane.data {
+        *v *= 0.25;
+    }
+    check_planes(backend, &mosaic);
+    // Just outside the second tile: its halo must still see the highlight.
+    mosaic.plane.row_mut(1021)[41] = 1.7;
+    check_planes(backend, &mosaic);
+    let small = to_raw_frame(&raw(7, 5)).unwrap();
+    check_planes(backend, &ingest(&small, &Default::default()).unwrap());
+}
+
+fn check_planes(backend: &mut impl Backend, mosaic: &Mosaic) {
+    let phase = mosaic.phase.unwrap();
+    let reference = separate(mosaic, &Default::default()).unwrap();
+    let result = tiled(mosaic, backend).unwrap();
+    assert_eq!(reference.phase, result.phase);
+    assert_eq!(reference.mask_max, result.mask_max);
+    for (name, r, v) in [
+        ("L", &reference.lum, &result.lum),
+        ("C1", &reference.c1, &result.c1),
+        ("C2", &reference.c2, &result.c2),
+    ] {
+        assert_eq!(r.data.len(), v.data.len());
+        let mut max = 0.0_f64;
+        for (&a, &b) in r.data.iter().zip(&v.data) {
+            assert!(b.is_finite());
+            max = max.max((a - b).abs());
         }
+        eprintln!("{phase} {name}: max error {max:.3e}");
+        assert!(max < 1.0 / 65535.0, "{phase} {name}: max {max}");
     }
 }
 

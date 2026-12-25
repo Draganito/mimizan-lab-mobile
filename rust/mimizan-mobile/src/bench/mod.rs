@@ -9,6 +9,7 @@ mod report;
 mod tests;
 
 use mimizan_core::cfa::BayerPhase;
+use mimizan_core::decode::Rect;
 use mimizan_core::dubois::DuboisParams;
 use mimizan_core::filter::{gaussian_kernel, LowpassSpec};
 use mimizan_core::ingest::Mosaic;
@@ -170,6 +171,37 @@ trait Backend {
     ) -> Result<(), String>;
 }
 
+fn window(r: Rect, m: &Plane) -> Rect {
+    let (x, y) = (r.x.saturating_sub(MARGIN), r.y.saturating_sub(MARGIN));
+    Rect { x, y, w: (r.x + r.w + MARGIN).min(m.width) - x, h: (r.y + r.h + MARGIN).min(m.height) - y }
+}
+
+// Only chroma within one filter margin of a clipped sample needs work.
+// Bound it once per tile to avoid a full second dispatch for a point light.
+// Scan the halo too: the light may be in the neighbouring tile.
+fn highlights(tile: Rect, m: &Plane, top: f64) -> Option<Rect> {
+    let area = window(tile, m);
+    let (mut left, mut up, mut right, mut bottom) = (m.width, m.height, 0, 0);
+    for y in area.y..area.y + area.h {
+        let row = &m.row(y)[area.x..area.x + area.w];
+        if let Some(i) = row.iter().position(|&v| v > top) {
+            left = left.min(area.x + i);
+            right = right.max(area.x + row.iter().rposition(|&v| v > top).unwrap() + 1);
+            up = up.min(y);
+            bottom = y + 1;
+        }
+    }
+    if bottom == 0 {
+        return None;
+    }
+    // Even origins preserve the phase of the physical sensor.
+    let x = tile.x.max(left.saturating_sub(MARGIN) & !1);
+    let y = tile.y.max(up.saturating_sub(MARGIN) & !1);
+    let w = (right + MARGIN).min(tile.x + tile.w) - x;
+    let h = (bottom + MARGIN).min(tile.y + tile.h) - y;
+    Some(Rect { x, y, w, h })
+}
+
 /// A full separation, including staging and conversion back to the core's
 /// f64 planes. Neither the benchmark nor a failure can replace a negative.
 fn tiled(mosaic: &Mosaic, backend: &mut impl Backend) -> Result<Separation, String> {
@@ -185,40 +217,40 @@ fn tiled(mosaic: &Mosaic, backend: &mut impl Backend) -> Result<Separation, Stri
     let top = mosaic.colour_ceiling.unwrap_or(f64::INFINITY);
     for y in (0..h).step_by(TILE) {
         for x in (0..w).step_by(TILE) {
-            let (x0, y0) = (x.saturating_sub(MARGIN), y.saturating_sub(MARGIN));
-            let (x1, y1) = ((x + TILE + MARGIN).min(w), (y + TILE + MARGIN).min(h));
-            let (tw, th) = (x1 - x0, y1 - y0);
-            let n = tw * th;
-            input.clear();
-            let mut clipped = false;
-            for j in y0..y1 {
-                input.extend(m.row(j)[x0..x1].iter().map(|&v| {
-                    clipped |= v > top;
-                    v as f32
-                }));
-            }
-            output.resize(3 * n, 0.0);
-            backend.estimate(&plan, tw, th, &input, &mut output)?;
-            let copy = |dst: &mut Plane, src: &[f32]| {
-                for j in y..(y + TILE).min(h) {
-                    let start = (j - y0) * tw + x - x0;
-                    let row = &mut dst.data[j * w + x..j * w + (x + TILE).min(w)];
-                    for (d, &s) in row.iter_mut().zip(&src[start..]) {
-                        *d = f64::from(s);
+            let tile = Rect { x, y, w: TILE.min(w - x), h: TILE.min(h - y) };
+            let patch = highlights(tile, m, top);
+            for (pass, r) in std::iter::once(tile).chain(patch).enumerate() {
+                let area = window(r, m);
+                let n = area.w * area.h;
+                input.clear();
+                for j in area.y..area.y + area.h {
+                    let row = &m.row(j)[area.x..area.x + area.w];
+                    if pass == 0 {
+                        input.extend(row.iter().map(|&v| v as f32));
+                    } else {
+                        input.extend(row.iter().map(|&v| v.min(top) as f32));
                     }
                 }
-            };
-            copy(&mut lum, &output);
-            if clipped {
-                // Highlights retain their measured luminance. Only the
-                // chrominances come from the ceiling-limited second pass.
-                for v in &mut input {
-                    *v = v.min(top as f32);
+                output.resize(3 * n, 0.0);
+                backend.estimate(&plan, area.w, area.h, &input, &mut output)?;
+                let copy = |dst: &mut Plane, src: &[f32]| {
+                    for j in r.y..r.y + r.h {
+                        let start = (j - area.y) * area.w + r.x - area.x;
+                        let row = &mut dst.row_mut(j)[r.x..r.x + r.w];
+                        for (d, &s) in row.iter_mut().zip(&src[start..]) {
+                            *d = f64::from(s);
+                        }
+                    }
+                };
+                if pass == 0 {
+                    copy(&mut lum, &output);
+                    if patch == Some(tile) {
+                        continue;
+                    }
                 }
-                backend.estimate(&plan, tw, th, &input, &mut output)?;
+                copy(&mut c1, &output[n..]);
+                copy(&mut c2, &output[2 * n..]);
             }
-            copy(&mut c1, &output[n..]);
-            copy(&mut c2, &output[2 * n..]);
         }
     }
     let mask_max = Plane::from_vec(w, h, vec![FIXED_MASK_VALUE; w * h]);
