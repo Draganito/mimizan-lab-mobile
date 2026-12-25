@@ -148,19 +148,23 @@ standing exposures; on an iPhone with Apple Log the log frame is
 decoded the same way. On the other iPhones and the iPad the finder is
 the camera's own preview, desaturated in mono, untouched in colour.
 
-1. **Finder.** Zebra marks the highlights and starts on; a histogram
-   and a grid of thirds start off. The three are remembered. Tap sets
-   focus and metering (the label under the box says so); a long press
-   clears it. Flash cycles Off / Auto / On and fires on the still, not
-   in the finder. A and M switch between the automatics and manual ISO
-   and shutter; in M the line turns amber, the two sliders appear, and
-   Auto flash does not fire. There is no EV slider: the automatics
+1. **Finder.** Tap the focal length below the picture to change lenses.
+   The finder icon on the right opens the three aids: zebra marks the
+   highlights and starts on; a histogram and a grid of thirds start
+   off. The three are remembered. Tap the picture to set focus and
+   metering; a long press clears them. Flash cycles Off / Auto / On
+   and fires on the still, not in the finder. Tap the exposure above
+   the picture to switch between A and M. In M the ISO and shutter
+   sliders appear and Auto flash does not fire. Opening the filters
+   or finder aids temporarily hides the sliders without changing the
+   exposure. There is no EV slider: the automatics
    expose, and a print that came out dark is corrected in the
    developer, where the stops are what they say.
-2. **Process and filter.** Mono or Color, kept across starts; Color is
-   the three-colour plate. The taking filter is a row over the paper
-   strip, under the finder (where the finder is the paper) and in the
-   developer: in Mono the seven glasses (Pan, Y8, YG11, O16, R25, G58,
+2. **Process and filter.** Tap Mono or Color to switch process, kept
+   across starts; Color is the three-colour plate. Tap the filter name
+   beside it to open or close the rows above the paper strip, both in
+   the paper finder and in the developer: in Mono the seven glasses
+   (Pan, Y8, YG11, O16, R25, G58,
    B47), in Color two rows with one choice between them: the three
    sets of taking filters, Camera (the sensor's colour matrix), Wratten
    (25/58/47) or Channels, and under them five looks on the camera's
@@ -207,19 +211,17 @@ the camera's own preview, desaturated in mono, untouched in colour.
    finder where the finder is the paper (Android, the Apple Log
    iPhones) and answers the drag: it is the standing grade, the paper
    finder, the automatic JPEG, and where a new frame starts, and the
-   strip is the one exposure correction there is. Slider and strip are
-   white at the base print and amber away from it, each for its own
-   half: a grade set yesterday shows before the shot, and the double
-   tap turns both white again. On the other iPhones and the iPad the
+   strip is the one exposure correction there is. Its mark is white at
+   the base print and red away from it: a grade set yesterday shows
+   before the shot. On the other iPhones and the iPad the
    finder is the camera's picture and nothing answers, so there is no
    pair under it and none in Settings: a new frame starts at the base
-   print, and the paper is set in the developer, on the picture. The
-   exposure line (process, ISO and shutter, flash, A/M) is the bar
-   above the finder. Every frame keeps a grade of its own, stored
-   beside it on the roll: moving a slider in the developer changes
+   print, and the paper is set in the developer. Every frame keeps
+   a grade of its own, stored beside it on the roll: moving the strip
+   in the developer changes
    that picture alone, and the next shot starts from the standing
    grade again, not from the last correction.
-4. **Lamps.** In Color there is a second row under the strip: the two
+4. **Lamps.** In Color, the filter panel also holds the two
    lamps of the print, red in the left half and blue in the right, the
    desktop's two lamp bars. A lamp gives its positive more light or
    less before the paper (±2 stops, twelfths); green is the reference,
@@ -233,8 +235,8 @@ the camera's own preview, desaturated in mono, untouched in colour.
    and the finger's way is the paper strip's (the width of the whole
    row is three stops), so the handle follows more slowly than the
    finger and a twelfth is a clear move, not a tremble. A double tap
-   is zero, a second one brings the lamp back; white at zero, amber
-   away from it. The row stands where the paper strip stands: under
+   is zero, a second one brings the lamp back; white at zero, red
+   away from it. The lamps are available with the paper strip: under
    the finder where the finder is the paper, as the standing lamps
    (the finder, the automatic JPEG, where a new frame starts), and in
    the developer as the picture's own, kept in its `.grade` file. On
@@ -244,8 +246,8 @@ the camera's own preview, desaturated in mono, untouched in colour.
    the standing choice for the automatic JPEG and a new frame; on the
    other iPhones and the iPad every frame starts at Auto and Settings
    does not ask. Auto measures radius and amount on each negative, Off
-   leaves the exports unsharpened. In the developer a picture can also
-   go to Off or Custom, which shows the two sliders and, like the
+   leaves the exports unsharpened. Tap Peak in the developer to choose
+   Off, Auto or Custom. Custom shows the two sliders and, like the
    grade, stays with that picture alone. The preview is never
    sharpened; the 1:1 view is.
 6. **A shot** is JPEG, Developer or Raw. JPEG writes the picture at
@@ -268,7 +270,9 @@ the camera's own preview, desaturated in mono, untouched in colour.
    Tap the left tile even while the camera is busy: it opens the shot
    being taken. A Raw frame or a frame no longer in memory develops
    when opened this way, without writing another JPEG.
-   Pinch to zoom; past the 2048 px preview the window is rendered 1:1
+   The chart icon toggles the histogram. Filters and Peak open below
+   the print, leaving Export within reach. Pinch to zoom; past the
+   2048 px preview the window is rendered 1:1
    from the negative. The paper strip, and in Color the two lamps,
    change the preview, the histogram and every export, through the
    same paper. A burnt-out highlight is not cut off at the clip: the

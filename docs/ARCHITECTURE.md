@@ -175,13 +175,14 @@ separation:
   the process and the plate's filters; `withStandingProcess` puts it
   into the next frame's `DevelopSettings`, the finder's tone follows
   it, and the developer's `setFilter` writes the frame's choice back to
-  it. `FilterStrip` (Compose and SwiftUI) shows the seven glasses over
+  it. Tapping the filter name opens `FilterBank` (Compose) or
+  `FilterPanel` (SwiftUI). `FilterStrip` shows the seven glasses over
   the paper strip, or in Color two rows with one choice between them,
   the three sets of taking filters and the five looks; the fields are
   equal while the widest word fits one, else as wide as their words
   (`FilterFields`), the chosen one in the glass's colour, tap or drag.
-  Both apps show
-  them as one strip (`PaperStrip`, Compose and SwiftUI alike), drawn
+  Both apps keep the two paper exposures on one always visible strip
+  (`PaperStrip`, Compose and SwiftUI alike), drawn
   from `paper_lut` for the pair over the scene, from five stops under
   the grey card to the clip (`GradeMath.stripLinearAt` on Android,
   `PaperStrip.linearAt` on iOS; the desktop's strip has the same axis)
@@ -285,7 +286,7 @@ is, as on the desktop, a re-mix and not a re-development:
   development done in review carries over.
 * the lamps (`set_lamps(red, blue)`, stops within ±2, green the
   reference, applied as `v · 2^lamp` before the paper) are the row
-  under the paper strip in Color (`LampStrip` in both `Controls`): the
+  below the filters in the Color panel (`LampStrip` in both `Controls`): the
   red bar in the left half, the blue one in the right. They are part
   of the print like the grade: a standing pair in `Prefs` (`lamp_red`,
   `lamp_blue`; the finder, the automatic JPEG, where a new frame
