@@ -18,6 +18,7 @@ plugins {
 val rustDir = rootProject.file("../rust/mimizan-mobile")
 val liveCore = rustDir.resolve(".cargo/config.toml").exists()
 val rustProfile = (project.findProperty("mimizan.rustProfile") as String?) ?: "release"
+val separationBench = providers.gradleProperty("mimizan.separationBench").orNull == "true"
 val rustAbi = "arm64-v8a"
 val rustJniLibs = layout.buildDirectory.dir("rust/jniLibs")
 val uniffiOut = layout.buildDirectory.dir("generated/uniffi/kotlin")
@@ -50,6 +51,7 @@ val cargoBuild = tasks.register<Exec>("cargoBuild") {
     inputs.file(rustDir.resolve("uniffi.toml"))
     if (liveCore) outputs.upToDateWhen { false }
     inputs.property("profile", rustProfile)
+    inputs.property("separationBench", separationBench)
     inputs.property("platform", androidPlatform)
     // Another NDK links and strips another library.
     inputs.property("ndk", ndk)
@@ -60,6 +62,7 @@ val cargoBuild = tasks.register<Exec>("cargoBuild") {
         "-o", rustJniLibs.get().asFile.absolutePath, "build", "--lib",
     )
     if (rustProfile == "release") args += "--release"
+    if (separationBench) args += listOf("--features", "separation-bench")
     commandLine(args)
 }
 
@@ -138,6 +141,10 @@ android {
         }
         debug {
             isMinifyEnabled = false
+            if (separationBench) {
+                applicationIdSuffix = ".separationbench"
+                versionNameSuffix = "-bench"
+            }
         }
     }
 
@@ -151,6 +158,7 @@ android {
     }
 
     sourceSets {
+        if (separationBench) getByName("debug").res.directories.add("src/benchmark/res")
         getByName("main") {
             kotlin.directories.add(uniffiOut.get().asFile.absolutePath)
             jniLibs.directories.add(rustJniLibs.get().asFile.absolutePath)

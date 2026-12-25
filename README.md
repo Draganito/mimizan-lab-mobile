@@ -325,6 +325,8 @@ both                     └─> app cache (re-developable)   └─> gallery or
 * `cameras/google_pixel_9.json` — camera file (schema 1 of Mimizan
   Lab), shipped in the APK.
 * `scripts/device_spike.sh` — timing and peak RSS on a phone.
+* [Separation benchmark](docs/SEPARATION_BENCHMARK.md) — optional
+  comparison of CPU FP64, CPU FP32 and Vulkan/Metal FP32 on the same RAW.
 * `docs/ARCHITECTURE.md`, `docs/RESULTS_MOBILE.md`.
 
 The file path (`develop_file`, the DNG on iOS) and the buffer path

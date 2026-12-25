@@ -5,6 +5,7 @@ import android.content.Context
 import android.os.Build
 import android.os.Debug
 import android.os.PowerManager
+import java.io.File
 
 internal val List<Shot>.rollBusy: Boolean
     get() = any { it.status == ShotStatus.Saving || it.status == ShotStatus.Queued || it.status == ShotStatus.Developing }
@@ -59,5 +60,11 @@ private fun deviceState(context: Context): String {
         "${memory.availMem / (1024 * 1024)} MiB"
     }.getOrDefault("unavailable")
     val pss = runCatching { "${Debug.getPss() / 1024} MiB" }.getOrDefault("unavailable")
-    return "thermal $thermal · app PSS $pss · available RAM $available"
+    val peak = runCatching {
+        File("/proc/self/status").useLines { lines ->
+            lines.firstOrNull { it.startsWith("VmHWM:") }
+                ?.substringAfter(':')?.trim()?.substringBefore(' ')?.toLongOrNull()
+        }
+    }.getOrNull()?.let { " · process peak RSS ${it / 1024} MiB" }.orEmpty()
+    return "thermal $thermal · app PSS $pss · available RAM $available$peak"
 }

@@ -285,7 +285,7 @@ final class Darkroom {
                 result = "Benchmark failed: \(error.localizedDescription)"
             }
             let after = Darkroom.benchmarkConditions()
-            return "\(header)\nBefore: \(before)\nAfter: \(after)\n\n\(Format.prettyJson(result))"
+            return "\(header)\nBefore: \(before)\nAfter: \(after)\n\n\(result)"
         }
     }
 
