@@ -534,15 +534,18 @@ struct ShutterButton: View {
     let action: () -> Void
 
     var body: some View {
-        Button(action: action) {
-            Circle()
-                .fill(enabled ? Color.white : Color(white: 0.3))
-                .padding(6)
-                .overlay(Circle().stroke(enabled ? Color.white : Color.gray, lineWidth: 3))
-                .frame(width: 76, height: 76)
-        }
-        .buttonStyle(.plain)
-        .disabled(!enabled)
+        Circle()
+            .fill(enabled ? Color.white : Color(white: 0.3))
+            .padding(6)
+            .overlay(Circle().stroke(enabled ? Color.white : Color.gray, lineWidth: 3))
+            .frame(width: 76, height: 76)
+            .contentShape(Circle())
+            // One recognition on contact, no second action on release.
+            .onLongPressGesture(minimumDuration: 0, perform: action)
+            .accessibilityLabel("Shutter")
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction { action() }
+            .disabled(!enabled)
     }
 }
 

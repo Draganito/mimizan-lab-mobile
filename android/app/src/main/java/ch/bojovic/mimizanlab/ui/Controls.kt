@@ -47,6 +47,9 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
@@ -510,6 +513,7 @@ fun LabeledSlider(
 
 @Composable
 fun ShutterButton(enabled: Boolean, onClick: () -> Unit) {
+    val fire by rememberUpdatedState(if (enabled) onClick else null)
     Box(
         Modifier
             .size(76.dp)
@@ -517,7 +521,16 @@ fun ShutterButton(enabled: Boolean, onClick: () -> Unit) {
             .padding(6.dp)
             .clip(CircleShape)
             .background(if (enabled) Color.White else Color.DarkGray)
-            .clickable(enabled = enabled, onClick = onClick),
+            .semantics { contentDescription = "Shutter" }
+            // Keep keyboard and accessibility clicks. Consume the touch
+            // inside clickable so lifting a held finger never fires again.
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    awaitFirstDown().consume()
+                    fire?.invoke()
+                }
+            },
     )
 }
 

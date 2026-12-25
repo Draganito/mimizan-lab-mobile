@@ -41,6 +41,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.onSubscription
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Mutex
@@ -470,7 +471,7 @@ class CameraController(context: Context) {
             still.addTarget(reader.surface)
             if (includePreview) previewSurface?.let { still.addTarget(it) }
             applyControls(still, still = true, armFlash = flash != FlashMode.Off && lens?.hasFlash == true)
-            if (!exposure.manual && supports(CaptureRequest.CONTROL_AE_LOCK)) {
+            if (!exposure.manual && (flash == FlashMode.Off || lens?.hasFlash != true) && supports(CaptureRequest.CONTROL_AE_LOCK)) {
                 still.set(CaptureRequest.CONTROL_AE_LOCK, true)
             }
             session.capture(still.build(), object : CameraCaptureSession.CaptureCallback() {
@@ -491,10 +492,8 @@ class CameraController(context: Context) {
         }
     }
 
-    /**
-     * Take one RAW frame. Locks focus (if AF is active) and runs AE
-     * precapture when the exposure is automatic, then fires a still request.
-     */
+    /** Shoot with the finder's continuous focus and metering, or the user's
+     * tap lock and manual exposure. Only a metered flash needs a preflight. */
     suspend fun capture(lensLabel: String): RawCapture = lock.withLock {
         val s = session ?: error("camera not running")
         val dev = device ?: error("camera not running")
@@ -510,38 +509,26 @@ class CameraController(context: Context) {
                 Log.w(TAG, "stale RAW frame discarded")
                 stale.close()
             }
-            val auto = !exposure.manual
-            val flashArmed = auto && flash != FlashMode.Off && lens.hasFlash
-            // A tap already pinned the focus in AUTO mode; only continuous AF needs a lock.
-            val lockAf = lens.hasAutoFocus && afMode == CameraMetadata.CONTROL_AF_MODE_CONTINUOUS_PICTURE
-            if (lockAf || auto) {
+            if (!exposure.manual && flash != FlashMode.Off && lens.hasFlash) {
                 val trig = dev.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW)
                 trig.addTarget(previewSurface!!)
-                applyControls(trig, still = false, armFlash = flashArmed)
-                if (lockAf) trig.set(CaptureRequest.CONTROL_AF_TRIGGER, CameraMetadata.CONTROL_AF_TRIGGER_START)
-                if (auto) trig.set(CaptureRequest.CONTROL_AE_PRECAPTURE_TRIGGER, CameraMetadata.CONTROL_AE_PRECAPTURE_TRIGGER_START)
-                s.capture(trig.build(), previewCallback, handler)
-                var sawPrecapture = false
-                withTimeoutOrNull(if (flashArmed) 3000 else 1500) {
-                    results.first { r ->
-                        val af = r.get(CaptureResult.CONTROL_AF_STATE)
-                        val ae = r.get(CaptureResult.CONTROL_AE_STATE)
-                        val afOk = !lockAf || af == null ||
-                            af == CaptureResult.CONTROL_AF_STATE_FOCUSED_LOCKED ||
-                            af == CaptureResult.CONTROL_AF_STATE_NOT_FOCUSED_LOCKED ||
-                            af == CaptureResult.CONTROL_AF_STATE_PASSIVE_FOCUSED
-                        if (ae == CaptureResult.CONTROL_AE_STATE_PRECAPTURE) sawPrecapture = true
-                        val aeOk = when {
-                            !auto -> true
-                            ae == null -> true
-                            flashArmed -> sawPrecapture &&
-                                ae != CaptureResult.CONTROL_AE_STATE_PRECAPTURE &&
-                                ae != CaptureResult.CONTROL_AE_STATE_SEARCHING
-                            else -> ae == CaptureResult.CONTROL_AE_STATE_CONVERGED ||
-                                ae == CaptureResult.CONTROL_AE_STATE_FLASH_REQUIRED ||
-                                ae == CaptureResult.CONTROL_AE_STATE_LOCKED
+                applyControls(trig, still = false, armFlash = true)
+                trig.set(CaptureRequest.CONTROL_AE_PRECAPTURE_TRIGGER, CameraMetadata.CONTROL_AE_PRECAPTURE_TRIGGER_START)
+                // Ignore preview results already in flight. Camera2 may skip
+                // PRECAPTURE entirely (e.g. Auto in daylight); a settled
+                // result from the trigger itself is then enough.
+                val tag = Any()
+                trig.setTag(tag)
+                var triggered = false
+                withTimeoutOrNull(3000) {
+                    results.onSubscription { s.capture(trig.build(), previewCallback, handler) }.first { r ->
+                        if (r.request.tag === tag) triggered = true
+                        triggered && when (r.get(CaptureResult.CONTROL_AE_STATE)) {
+                            null, CaptureResult.CONTROL_AE_STATE_CONVERGED,
+                            CaptureResult.CONTROL_AE_STATE_FLASH_REQUIRED,
+                            CaptureResult.CONTROL_AE_STATE_LOCKED -> true
+                            else -> false
                         }
-                        afOk && aeOk
                     }
                 }
             }
@@ -573,14 +560,6 @@ class CameraController(context: Context) {
                 )
             } finally {
                 image.close()
-            }
-            // Release the AF lock and go back to the continuous preview.
-            if (lockAf) {
-                val cancel = dev.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW)
-                cancel.addTarget(previewSurface!!)
-                applyControls(cancel, still = false)
-                cancel.set(CaptureRequest.CONTROL_AF_TRIGGER, CameraMetadata.CONTROL_AF_TRIGGER_CANCEL)
-                runCatching { s.capture(cancel.build(), null, handler) }
             }
             // The finder back after the still; a failure here would freeze
             // it silently, so it is said.
