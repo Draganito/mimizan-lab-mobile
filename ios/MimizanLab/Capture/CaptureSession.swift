@@ -67,6 +67,8 @@ final class CaptureState {
     /// The stream is Apple Log: the finder is the paper. False on cameras
     /// without it (iPhones before the 15 Pro, the non-Pro models, iPads).
     var paperFinder = false
+    /// This lens needs a session rebuild between Apple Log and Bayer RAW.
+    var swapsForStill = false
     /// The stream's format, for Settings: "Apple Log 1920×1440" or "camera picture".
     var finderFormat = "camera picture"
     /// Why the finder is the paper or the picture: which step of the
@@ -126,6 +128,8 @@ final class CaptureSession: NSObject, AVCaptureVideoDataOutputSampleBufferDelega
     private var rawFormat: OSType = 0
     /// The stream is Apple Log (camera queue's copy of `state.paperFinder`).
     private var paperStream = false
+    /// Keep this choice across media-services resets as well as lens changes.
+    private var quickShutter = false
     /// The Log format the finder runs in, and the format the photo preset
     /// is expected to settle on when the still swaps the session to it
     /// (the Log format offers no Bayer RAW; for the still's ranges); both
@@ -179,13 +183,14 @@ final class CaptureSession: NSObject, AVCaptureVideoDataOutputSampleBufferDelega
 
     /// Open `lens` with a Bayer RAW photo output. Throws when the lens
     /// offers no Bayer RAW (the caller tries the next one).
-    func start(_ lens: LensInfo) async throws {
+    func start(_ lens: LensInfo, quickShutter: Bool) async throws {
         let o = await MainActor.run { CaptureSession.currentOrientation() }
         try await withCheckedThrowingContinuation { (cont: CheckedContinuation<Void, Error>) in
             queue.async {
                 do {
                     self.shownQuarters = o.shown
                     self.stillQuarters = o.still
+                    self.quickShutter = quickShutter
                     try self.configure(lens)
                     if !self.session.isRunning, !self.runSession() {
                         log.warning("Apple Log session would not start; the picture instead")
@@ -313,7 +318,8 @@ final class CaptureSession: NSObject, AVCaptureVideoDataOutputSampleBufferDelega
         session.beginConfiguration()
         session.automaticallyConfiguresCaptureDeviceForWideColor = false
         do {
-            try addGraph(device, label: lens.label, freshPhotoOutput: false)
+            // The previous Log output may retain an empty list of RAW types.
+            try addGraph(device, label: lens.label, freshPhotoOutput: quickShutter)
             if !tryPreset(.photo) || !tryCommit() {
                 throw CaptureError(message: "\(lens.label): the photo preset was refused")
             }
@@ -326,9 +332,11 @@ final class CaptureSession: NSObject, AVCaptureVideoDataOutputSampleBufferDelega
         let logCapable = device.formats.filter { $0.supportedColorSpaces.contains(.appleLog) }
         let logPhoto = logCapable.filter { $0.isHighPhotoQualitySupported }.count
         let counts = "\(logCapable.count) Apple Log format\(logCapable.count == 1 ? "" : "s") on this camera, \(logPhoto) of them photo formats, \(device.formats.count) formats in all"
-        var logFormat = allowLog ? CaptureSession.logFormat(of: device) : nil
+        var logFormat = allowLog && !quickShutter ? CaptureSession.logFormat(of: device) : nil
         var note: String
-        if allowLog {
+        if quickShutter {
+            note = "Quick shutter: Bayer RAW is ready in the photo preset. \(counts)."
+        } else if allowLog {
             note = logFormat == nil ? "No Apple Log format in 10-bit 4:2:0 or 4:2:2 at 30 fps: \(counts)." : ""
         } else {
             note = "Apple Log session would not start; the camera's picture. \(counts)."
@@ -391,8 +399,10 @@ final class CaptureSession: NSObject, AVCaptureVideoDataOutputSampleBufferDelega
         let paper = logFormat != nil
         paperStream = paper
         let stillRanges = LensInfo.ranges(of: swapStill ?? device.activeFormat)
+        let swaps = swapStill != nil
         Task { @MainActor in
             self.state.paperFinder = paper
+            self.state.swapsForStill = swaps
             self.state.finderFormat = formatLabel
             self.state.finderNote = note
             self.state.isoRange = stillRanges.iso

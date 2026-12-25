@@ -167,6 +167,8 @@ final class Prefs {
     /// What the shutter does. Developer on a fresh install: the finder is
     /// the camera's picture, so a shot opens to be graded.
     private(set) var shotMode: ShotMode
+    /// Keep the photo preset open instead of switching out of Apple Log at the shutter.
+    private(set) var quickShutter: Bool
     /// Overexposure marks on the finder. On for a fresh install: the marks
     /// are the one sign of lost highlights before the shot.
     private(set) var zebra: Bool
@@ -205,6 +207,7 @@ final class Prefs {
         } else {
             shotMode = .developer
         }
+        quickShutter = store.bool(forKey: Keys.quickShutter)
         zebra = store.object(forKey: Keys.zebra) == nil ? true : store.bool(forKey: Keys.zebra)
         grid = store.bool(forKey: Keys.grid)
         histogram = store.bool(forKey: Keys.histogram)
@@ -320,6 +323,11 @@ final class Prefs {
     func setShotMode(_ mode: ShotMode) {
         shotMode = mode
         store.set(mode.rawValue, forKey: Keys.shotMode)
+    }
+
+    func setQuickShutter(_ on: Bool) {
+        quickShutter = on
+        store.set(on, forKey: Keys.quickShutter)
     }
 
     func setZebra(_ on: Bool) {
@@ -470,6 +478,7 @@ final class Prefs {
         static let demosaic = "demosaic"
         static let stayOnFinder = "stay_on_finder"
         static let shotMode = "shot_mode"
+        static let quickShutter = "quick_shutter"
         static let zebra = "finder_zebra"
         static let grid = "finder_grid"
         static let histogram = "finder_histogram"

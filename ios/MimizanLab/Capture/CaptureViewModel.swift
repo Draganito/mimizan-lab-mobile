@@ -209,7 +209,7 @@ final class CaptureViewModel {
         for candidate in order {
             if Task.isCancelled { return }
             do {
-                try await session.start(candidate)
+                try await session.start(candidate, quickShutter: prefs.quickShutter)
                 // Replaced while the session was opening: the newer start owns the state.
                 if Task.isCancelled { return }
                 session.setExposure(exposure)
@@ -289,6 +289,12 @@ final class CaptureViewModel {
     /// Whether this lens has brought its colour matrix yet (a DNG of it developed).
     var hasMatrix: Bool { lens.flatMap { prefs.xyzToCam(lens: $0.label) } != nil }
     func setShotMode(_ mode: ShotMode) { prefs.setShotMode(mode) }
+
+    func setQuickShutter(_ on: Bool) {
+        guard !shooting, on != prefs.quickShutter else { return }
+        prefs.setQuickShutter(on)
+        restart()
+    }
 
     /// The shutter may fire: a lens is open and no still is under way.
     var canShoot: Bool {

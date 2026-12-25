@@ -208,7 +208,7 @@ struct CaptureView: View {
                         .padding(.horizontal, 8)
                         .padding(.vertical, 4)
                 }
-                .disabled(vm.lenses.count < 2)
+                .disabled(vm.lenses.count < 2 || vm.shooting)
             }
             .padding(pad ? 12 : 6)
             Spacer()
@@ -373,6 +373,12 @@ struct SettingsSheet: View {
                     }
 
                     Text("Viewfinder").font(.headline).padding(.top, 16)
+                    if vm.state.swapsForStill || vm.prefs.quickShutter {
+                        Toggle("Quick shutter", isOn: Binding(get: { vm.prefs.quickShutter }, set: vm.setQuickShutter))
+                            .disabled(vm.shooting)
+                        Text("Keeps Bayer RAW ready without switching formats at the shutter. The finder shows the camera’s picture. Use Raw to stay in the finder or Developer to open each frame. Turn off for the paper finder and automatic JPEG.")
+                            .font(.caption).foregroundStyle(.gray)
+                    }
                     if paperFinder {
                         let match = vm.prefs.finderMatch
                         let here = vm.lens?.label
@@ -385,7 +391,7 @@ struct SettingsSheet: View {
                             Spacer()
                             Button("Reset") { vm.prefs.resetFinderMatch() }.disabled(match.count == 0)
                         }
-                    } else {
+                    } else if !vm.prefs.quickShutter {
                         Text("The camera's picture. The paper needs Apple Log and a Bayer RAW still from the same camera: an iPhone 15 Pro or a later Pro.")
                             .font(.caption).foregroundStyle(.gray)
                     }
