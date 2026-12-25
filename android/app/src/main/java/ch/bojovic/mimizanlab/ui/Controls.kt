@@ -24,14 +24,15 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -60,12 +61,13 @@ import ch.bojovic.mimizanlab.engine.PlateSpace
 import ch.bojovic.mimizanlab.engine.paperLut
 import ch.bojovic.mimizanlab.engine.plateLut
 import ch.bojovic.mimizanlab.store.GradeMath
+import ch.bojovic.mimizanlab.store.Lamps
 import ch.bojovic.mimizanlab.store.PeakMode
 import ch.bojovic.mimizanlab.store.Prefs
 import ch.bojovic.mimizanlab.store.ShotMode
 
-// The widgets the camera and the developer share: the chip rows, the
-// grade slider and the zone strip, the shutter, the histogram.
+// The widgets the camera and the developer share: the choice rows,
+// the paper strip, the shutter, the histogram.
 
 /**
  * The taking filters as a row over the paper strip, one type size
@@ -126,7 +128,7 @@ fun FilterStrip(labels: List<String>, inks: List<Color>, selected: Int?, dimmed:
                         style = style,
                         maxLines = 1,
                         softWrap = false,
-                        color = if (i == selected) inks[i] else Color.Gray.copy(alpha = if (i in dimmed) 0.4f else 0.8f),
+                        color = if (i == selected) inks[i] else if (i in dimmed) Color.DarkGray else Color(0xFFA6A6A6),
                     )
                 }
             }
@@ -205,56 +207,45 @@ fun filterInk(f: Filter): Color = when (f) {
 }
 
 @Composable
-fun ShotRow(mode: ShotMode, onMode: (ShotMode) -> Unit) {
+private fun <T> ChoiceRow(title: String, options: List<T>, selected: T, onSelect: (T) -> Unit, label: (T) -> String) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text("A shot", Modifier.weight(1f))
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            for (m in ShotMode.entries) {
-                FilterChip(
-                    selected = m == mode,
-                    onClick = { onMode(m) },
-                    label = { Text(m.label) },
-                    colors = FilterChipDefaults.filterChipColors(selectedContainerColor = Color(0xFF3A3A3A)),
-                )
+        Text(title, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+        options.forEach { option ->
+            val active = option == selected
+            Box(
+                Modifier.widthIn(min = 48.dp).height(48.dp)
+                    .selectable(active, role = Role.RadioButton) { onSelect(option) }
+                    .padding(horizontal = 8.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(label(option), style = MaterialTheme.typography.labelLarge, color = if (active) Color.White else Color.LightGray)
+                if (active) Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 4.dp).size(16.dp, 2.dp).background(SettingInk))
             }
         }
     }
+}
+
+@Composable
+fun ShotRow(mode: ShotMode, onMode: (ShotMode) -> Unit) {
+    ChoiceRow("A shot", ShotMode.entries, mode, onMode) { it.label }
 }
 
 /** Separation or AMaZE: how a new frame is made. Separation is the standing one. */
 @Composable
 fun DemosaicRow(mode: Demosaic, onMode: (Demosaic) -> Unit) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text("Reading", Modifier.weight(1f))
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            for (m in listOf(Demosaic.SEPARATION, Demosaic.AMAZE)) {
-                FilterChip(
-                    selected = m == mode,
-                    onClick = { onMode(m) },
-                    label = { Text(if (m == Demosaic.AMAZE) "AMaZE" else "Separation") },
-                    colors = FilterChipDefaults.filterChipColors(selectedContainerColor = Color(0xFF3A3A3A)),
-                )
-            }
-        }
-    }
+    val modes = listOf(Demosaic.SEPARATION, Demosaic.AMAZE)
+    ChoiceRow("Reading", modes, mode, onMode) { if (it == Demosaic.AMAZE) "AMaZE" else "Separation" }
+}
+
+@Composable
+fun SpaceRow(space: PlateSpace, onSpace: (PlateSpace) -> Unit) {
+    ChoiceRow("Color space", PlateSpace.entries, space, onSpace, Format::plateSpace)
 }
 
 /** Peak's mode out of [modes]: Off and Auto for the standing Peak in the settings, Custom too in the developer. */
 @Composable
 fun PeakRow(mode: PeakMode, modes: List<PeakMode>, onMode: (PeakMode) -> Unit) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text("Peak", Modifier.weight(1f))
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            for (m in modes) {
-                FilterChip(
-                    selected = m == mode,
-                    onClick = { onMode(m) },
-                    label = { Text(m.label) },
-                    colors = FilterChipDefaults.filterChipColors(selectedContainerColor = Color(0xFF3A3A3A)),
-                )
-            }
-        }
-    }
+    ChoiceRow("Peak", modes, mode, onMode) { it.label }
 }
 
 /** Use red index marks, leaving the greys of the paper alone. */
@@ -400,13 +391,17 @@ private val LampBlueInk = Color(0xFF6694FF)
  * of the iOS `LampStrip`.
  */
 @Composable
-fun LampStrip(red: Double, blue: Double, onBoth: (Double, Double) -> Unit) {
-    val latest = rememberUpdatedState(red to blue)
-    BoxWithConstraints(Modifier.fillMaxWidth()) {
+fun LampStrip(visible: Boolean, lamps: Lamps, onBoth: (Double, Double) -> Unit) {
+    // Reset/restore survives closing the panel or temporarily switching to Mono.
+    val redMemory = remember { mutableStateOf<Double?>(null) }
+    val blueMemory = remember { mutableStateOf<Double?>(null) }
+    if (!visible) return
+    val latest = rememberUpdatedState(lamps)
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(bottom = FilterStripGap)) {
         val stopPx = with(LocalDensity.current) { maxWidth.toPx() } / Prefs.STOP_LIMIT.toFloat()
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(LampGap)) {
-            LampBar("R", LampRedInk, red, stopPx, Modifier.weight(1f)) { onBoth(it, latest.value.second) }
-            LampBar("B", LampBlueInk, blue, stopPx, Modifier.weight(1f)) { onBoth(latest.value.first, it) }
+            LampBar("R", LampRedInk, lamps.red, redMemory, stopPx, Modifier.weight(1f)) { onBoth(it, latest.value.blue) }
+            LampBar("B", LampBlueInk, lamps.blue, blueMemory, stopPx, Modifier.weight(1f)) { onBoth(latest.value.red, it) }
         }
     }
 }
@@ -416,12 +411,14 @@ private val LampGap = 20.dp
 
 /** One lamp: [value] stops, a finger's way of [stopPx] pixels to the stop. */
 @Composable
-private fun LampBar(mark: String, ink: Color, value: Double, stopPx: Float, modifier: Modifier, onChange: (Double) -> Unit) {
+private fun LampBar(
+    mark: String, ink: Color, value: Double, remembered: MutableState<Double?>,
+    stopPx: Float, modifier: Modifier, onChange: (Double) -> Unit,
+) {
     val on = GradeMath.lampOn(value)
     val latest = rememberUpdatedState(value)
     val change = rememberUpdatedState(onChange)
     val way = rememberUpdatedState(stopPx)
-    var remembered by remember { mutableStateOf<Double?>(null) }
     Box(
         modifier
             .height(32.dp)
@@ -430,8 +427,8 @@ private fun LampBar(mark: String, ink: Color, value: Double, stopPx: Float, modi
             .border(0.75.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(2.dp))
             .pointerInput(Unit) {
                 detectTapGestures(onDoubleTap = {
-                    val (now, kept) = GradeMath.lampDoubleTap(latest.value, remembered)
-                    remembered = kept
+                    val (now, kept) = GradeMath.lampDoubleTap(latest.value, remembered.value)
+                    remembered.value = kept
                     if (now != latest.value) change.value(now)
                 })
             }

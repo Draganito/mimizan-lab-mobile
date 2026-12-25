@@ -222,12 +222,12 @@ fun ReviewScreen(vm: ReviewViewModel, name: String, onBack: () -> Unit) {
                 }
                 // Keep the paper mounted: its double-tap memory belongs to this frame.
                 key(s.name) {
-                    when (panel) {
-                        ReviewPanel.Filters -> FilterBank(
-                            plate != null, s.filter, plateFilters, s.info?.hasColourMatrix == true,
-                            s.print.lamps, vm::setFilter, vm::setPlateFilters, vm::setLamps,
-                        )
-                        ReviewPanel.Peak -> Column(
+                    FilterBank(
+                        panel == ReviewPanel.Filters, plate != null, s.filter, plateFilters, s.info?.hasColourMatrix == true,
+                        s.print.lamps, vm::setFilter, vm::setPlateFilters, vm::setLamps,
+                    )
+                    if (panel == ReviewPanel.Peak) {
+                        Column(
                             Modifier.heightIn(max = 180.dp).verticalScroll(rememberScrollState()).padding(bottom = 12.dp),
                         ) {
                             PeakRow(peak.mode, PeakMode.entries, onMode = vm::setPeakMode)
@@ -247,7 +247,6 @@ fun ReviewScreen(vm: ReviewViewModel, name: String, onBack: () -> Unit) {
                                 )
                             }
                         }
-                        null -> Unit
                     }
                     PaperStrip(s.print.grade.soft, s.print.grade.hard, plate = plate?.space, onBoth = vm::setGrade)
                 }

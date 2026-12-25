@@ -150,17 +150,16 @@ internal fun ProcessBar(
 
 @Composable
 internal fun FilterBank(
-    plate: Boolean, filter: Filter, plateFilters: PlateFilters, hasMatrix: Boolean, lamps: Lamps,
+    expanded: Boolean, plate: Boolean, filter: Filter, plateFilters: PlateFilters, hasMatrix: Boolean, lamps: Lamps,
     onFilter: (Filter) -> Unit, onPlateFilters: (PlateFilters) -> Unit, onLamps: (Double, Double) -> Unit,
 ) {
-    Column(Modifier.padding(top = 4.dp, bottom = FilterStripGap), verticalArrangement = Arrangement.spacedBy(FilterStripGap)) {
-        if (plate) {
-            PlateFilterStrip(plateFilters, hasMatrix, onPlateFilters)
-            LampStrip(lamps.red, lamps.blue, onLamps)
-        } else {
-            MonoFilterStrip(filter, onFilter)
+    if (expanded) {
+        Box(Modifier.padding(top = 4.dp, bottom = FilterStripGap)) {
+            if (plate) PlateFilterStrip(plateFilters, hasMatrix, onPlateFilters)
+            else MonoFilterStrip(filter, onFilter)
         }
     }
+    LampStrip(expanded && plate, lamps, onLamps)
 }
 
 @Composable

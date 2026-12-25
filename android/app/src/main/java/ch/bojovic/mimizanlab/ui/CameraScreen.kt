@@ -6,7 +6,6 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -20,14 +19,15 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.KeyboardArrowDown
+import androidx.compose.material.icons.outlined.KeyboardArrowUp
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
@@ -41,6 +41,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
@@ -53,7 +54,6 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import ch.bojovic.mimizanlab.engine.PlateSpace
 import ch.bojovic.mimizanlab.engine.ShotStatus
 import ch.bojovic.mimizanlab.engine.coreVersion
 import ch.bojovic.mimizanlab.engine.version
@@ -123,7 +123,10 @@ fun CameraScreen(vm: CameraViewModel, onOpenShot: (String) -> Unit, onOpenRoll: 
             stream.iso, stream.exposureNs, exposure.manual, lens?.hasManualSensor == true,
             stream.flash.takeIf { lens?.hasFlash == true },
             onSettings = { showSettings = true },
-            onExposure = { if (exposure.manual) vm.setAuto() else vm.enterManual() },
+            onExposure = {
+                panel = null
+                if (exposure.manual) vm.setAuto() else vm.enterManual()
+            },
             onFlash = vm::cycleFlash,
         )
 
@@ -133,6 +136,7 @@ fun CameraScreen(vm: CameraViewModel, onOpenShot: (String) -> Unit, onOpenRoll: 
             Box(
                 Modifier
                     .aspectRatio(aspect)
+                    .clipToBounds()
                     .onSizeChanged { viewSize = it }
                     .pointerInput(Unit) {
                         detectTapGestures(
@@ -220,20 +224,17 @@ fun CameraScreen(vm: CameraViewModel, onOpenShot: (String) -> Unit, onOpenRoll: 
             onAids = { panel = if (panel == FinderPanel.Aids) null else FinderPanel.Aids },
         )
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
-            when (panel) {
-                FinderPanel.Filters -> FilterBank(
-                    develop.isPlate, develop.filter, develop.plateFilters, l?.xyzToCam != null, lamps,
-                    vm::setFilter, vm::setPlateFilters, vm::setLamps,
-                )
-                FinderPanel.Aids -> FinderAids(vf, vm::toggleGrid, vm::toggleHistogram, vm::toggleZebra)
-                null -> Unit
-            }
+            FilterBank(
+                panel == FinderPanel.Filters, develop.isPlate, develop.filter, develop.plateFilters, l?.xyzToCam != null, lamps,
+                vm::setFilter, vm::setPlateFilters, vm::setLamps,
+            )
+            if (panel == FinderPanel.Aids) FinderAids(vf, vm::toggleGrid, vm::toggleHistogram, vm::toggleZebra)
             PaperStrip(grade.soft, grade.hard, plate = if (develop.isPlate) develop.plateSpace else null, onBoth = vm::setGrade)
         }
 
         // The hand's two sliders, only in M. In A the automatics expose and
         // the paper is corrected in the developer, where the stops are real.
-        if (exposure.manual && l != null) {
+        if (panel == null && exposure.manual && l != null) {
             Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
                 val iso = exposure.iso ?: l.isoRange.lower
                 val t = exposure.exposureNs ?: l.exposureRangeNs.lower
@@ -263,36 +264,10 @@ fun CameraScreen(vm: CameraViewModel, onOpenShot: (String) -> Unit, onOpenRoll: 
             Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 8.dp).padding(bottom = 32.dp)) {
                 Text("Development", style = MaterialTheme.typography.titleMedium)
                 DemosaicRow(demosaic, vm::setDemosaic)
-                Text(
-                    "How a new frame is made, and a frame developed again from the roll. Separation is the start: luminance and colour are read apart, with the default bands. AMaZE can be switched on, and it is faster. The grade, the filters and the paper stay either way. A picture already developed stays until it is developed again.",
-                    style = MaterialTheme.typography.bodySmall, color = Color.Gray,
-                )
-                Text(
-                    "The standing paper is under the finder. The slider is the grade: hard light against soft, in stops; zero is the paper's grade 2, left is softer, right harder. The strip is the exposure: left prints darker, right lighter, a double tap is the base print. The finder, the automatic JPEG and a new frame start there. In the developer the grade is the picture's own and stays with it. In Color the two bars under the strip are the red and the blue lamp of the print: a drag gives that colour more light or less, a double tap is zero. They stand like the paper, and in the developer they are the picture's own.",
-                    style = MaterialTheme.typography.bodySmall, color = Color.Gray,
-                )
                 PeakRow(peakMode, PeakMode.STANDING, onMode = vm::setPeakMode)
-                Text(
-                    "The standing Peak: the automatic JPEG, and where a new frame starts. Auto measures each negative. A hand pair is set in the developer and stays with that picture. The viewfinder does not follow Peak.",
-                    style = MaterialTheme.typography.bodySmall, color = Color.Gray,
-                )
                 ShotRow(shotMode, vm::setShotMode)
-                Text(
-                    "JPEG writes the picture and stays here. Developer opens it. Raw keeps the frame for later, and the picture waits for Export.",
-                    style = MaterialTheme.typography.bodySmall, color = Color.Gray,
-                )
-                Spacer(Modifier.height(8.dp))
-                Text("Color space", style = MaterialTheme.typography.titleSmall)
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    for (sp in PlateSpace.entries) {
-                        FilterChip(
-                            selected = sp == plateSpace,
-                            onClick = { vm.setPlateSpace(sp) },
-                            label = { Text(Format.plateSpace(sp)) },
-                            colors = FilterChipDefaults.filterChipColors(selectedContainerColor = Color(0xFF3A3A3A)),
-                        )
-                    }
-                }
+                SpaceRow(plateSpace, vm::setPlateSpace)
+                CameraGuide()
                 if (vm.darkroom.entitlements.storeBound) {
                     Spacer(Modifier.height(16.dp))
                     Text("Full resolution", style = MaterialTheme.typography.titleMedium)
@@ -345,5 +320,29 @@ fun CameraScreen(vm: CameraViewModel, onOpenShot: (String) -> Unit, onOpenRoll: 
                 modifier = Modifier.padding(bottom = 120.dp).background(Color(0xCC402020), RoundedCornerShape(8.dp)).padding(12.dp),
             )
         }
+    }
+}
+
+@Composable
+private fun CameraGuide() {
+    var expanded by remember { mutableStateOf(false) }
+    Row(
+        Modifier.fillMaxWidth().height(48.dp).clickable { expanded = !expanded },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text("How it works", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+        Icon(if (expanded) Icons.Outlined.KeyboardArrowUp else Icons.Outlined.KeyboardArrowDown,
+            if (expanded) "Collapse" else "Expand", Modifier.size(18.dp))
+    }
+    if (expanded) {
+        Text(
+            "Tap the exposure above the finder for manual ISO and shutter speed. Tap the focal length to change lenses. Tap the finder icon for grid, histogram and zebra.\n\n" +
+                "Drag the paper strip for print exposure. Spread two fingers for a softer grade, pinch for harder. Double-tap to return to grade 2 at base exposure; double-tap again to restore your print.\n\n" +
+                "Tap Mono or Color to switch process. Tap the filter name to choose a filter. In Color, drag the red and blue lamps to balance the print. Double-tap a lamp to reset or restore it.\n\n" +
+                "Separation reads luminance and colour separately. AMaZE is faster. This choice applies to new shots and frames you develop again. Both use the same paper and filters.\n\n" +
+                "Peak Auto measures sharpening for each negative. Check it at 1:1, not in the finder. The finder’s paper and lamps and the Peak setting apply to new shots and automatic JPEGs. In the developer, these adjustments stay with that frame.\n\n" +
+                "JPEG saves a print and stays in the finder. Developer opens the picture. Raw keeps the negative for later. In Developer and Raw, use Export to save a print.",
+            style = MaterialTheme.typography.bodySmall, color = Color.LightGray,
+        )
     }
 }
