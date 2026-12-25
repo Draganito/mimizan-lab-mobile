@@ -44,13 +44,15 @@ algorithm is duplicated in the mobile crate.
    `SENSOR_EXPOSURE_TIME`; AF continuous-picture, or AUTO plus a trigger
    after a tap (regions set for AF and AE); AWB auto. Flash stays off on
    this request, so the viewfinder never lights the LED.
-3. `capture()` locks AF (continuous mode only) and, when exposure is
-   automatic, runs AE precapture. Flash is armed only there and on the
+3. Touch-down calls `capture()` once. With flash off it submits the RAW
+   still directly, keeping continuous AF or the existing tap lock, and
+   locking the finder's AE for the still where supported. Only automatic
+   exposure with flash Auto or On runs AE precapture. Flash is armed only there and on the
    still: Auto uses `CONTROL_AE_MODE_ON_AUTO_FLASH`, On uses
    `CONTROL_AE_MODE_ON_ALWAYS_FLASH`. With AE off, On sets
-   `FLASH_MODE_SINGLE` on the still and Auto does not fire. The wait is
-   1.5 s for a converged/locked AE state, or 3 s when the flash is armed
-   (precapture must be seen and then left). The still is a
+   `FLASH_MODE_SINGLE` on the still and Auto does not fire. Metered flash
+   waits up to 3 s for a settled result starting at the tagged trigger;
+   some cameras skip the intermediate PRECAPTURE state. The still is a
    `TEMPLATE_STILL_CAPTURE` with the RAW reader and the preview surface as
    targets, `CONTROL_ENABLE_ZSL = false`, lens shading map on. Image and
    `TotalCaptureResult` are awaited separately and joined.
@@ -96,9 +98,16 @@ algorithm is duplicated in the mobile crate.
    *JPEG*: develop now with `autoJpeg = true`, the finder stays. *Developer*:
    develop now, no JPEG, the review opens on the frame
    (`CameraViewModel.pendingReview`). *Raw*: the frame is cached as
-   `ShotStatus.Cached` and nothing runs until it is opened from the roll;
+   `ShotStatus.Cached` and nothing runs until requested;
    a development started from review always has `autoJpeg = false`, so
    the picture waits for Export.
+
+On both platforms the left tile follows the capture in progress until
+`submit` assigns its name. A tap during capture opens that name on
+success, never the previous shot on failure. After hand-off the tile
+opens the newest frame, developing from its recipe if needed. Restoring
+the roll merges by name, preferring live entries, and sorts by capture
+time and then by numeric sequence within the second.
 
 ## Development
 
@@ -406,6 +415,12 @@ export into `unlockRequested`, which the screen answers with
 releases page and `assembleDebug` (both flavors) on every push.
 
 ## iOS
+
+On lenses that need the Log-to-photo swap below, **Quick shutter**
+opts into the `.photo` path at session start, including after a media
+services reset. There is no swap or exposure transfer at the shutter.
+The camera preview, Raw and Developer follow the non-Log path; switching
+back restores the paper finder and the stored shot mode.
 
 `ios/` is a second front end on the same crate. The layers mirror the
 Android ones file for file:

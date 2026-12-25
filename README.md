@@ -110,6 +110,12 @@ the photo format and the RAW is taken. On the other iPhones and on the
 iPad the finder is the camera's own picture, and the still is
 immediate. The app asks the camera, not the model name.
 
+For snapshots on an iPhone that has to switch formats, turn on
+**Settings → Viewfinder → Quick shutter**. The camera stays in the photo
+preset with Bayer RAW ready. You see the camera's picture instead of the
+paper. Choose Raw to stay in the finder or Developer to open each frame.
+Switch Quick shutter off to get the paper and automatic JPEG back.
+
 ## Install
 
 **Android.** Download `mimizan-lab-mobile-<version>.apk` from the
@@ -251,11 +257,17 @@ the camera's own preview, desaturated in mono, untouched in colour.
    Android install starts on JPEG, a fresh iOS install on Developer.
    Every development is at full size; a small print is the same
    development on a smaller sheet, never a binned negative.
-7. **The shutter** records one RAW frame into the cache and, in JPEG
+7. **The shutter** fires on touch, not on release. On Android it uses
+   the focus and metering already running in the finder. For a moving
+   subject, keep the flash off: Auto and On can need a preflash.
+   A press records one RAW frame and, in JPEG
    and Developer, develops it at once (on Android in a foreground
    service). The JPEG lands in `Pictures/Mimizan Lab` on Android, and
    in Files and, add-only, Photos on iOS.
 8. **Review** opens from the thumbnail, or after a Developer shot.
+   Tap the left tile even while the camera is busy: it opens the shot
+   being taken. A Raw frame or a frame no longer in memory develops
+   when opened this way, without writing another JPEG.
    Pinch to zoom; past the 2048 px preview the window is rendered 1:1
    from the negative. The paper strip, and in Color the two lamps,
    change the preview, the histogram and every export, through the
