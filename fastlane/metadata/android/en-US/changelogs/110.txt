@@ -1,0 +1,1 @@
+The shutter fires on touch and uses the focus and exposure already measured in the finder. Tap the left thumbnail to open the shot you just took, even while it is being saved. The controls now sit outside the picture. Tap the filter name for filters and lamps, the finder icon for grid, histogram and zebra, or the exposure for manual control. The paper strip stays in reach.
